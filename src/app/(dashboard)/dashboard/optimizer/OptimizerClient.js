@@ -21,9 +21,11 @@ import Modal, { ConfirmModal } from "@/shared/components/Modal";
 // 可达性结果展示 + 默认基座分 fallback（用于适配器候选筛选与模型评分）。
 import { aggregateModelCapabilityScores, buildCapabilityScores } from "@/lib/optimizer/capabilityScore";
 // 候选排序：分数/供应商/模型列头切换，生成顺序与排序值保持一致。
-import { nextSortState, resolveSortValue, sortCandidateReasons, withCandidateSortValue } from "@/lib/optimizer/comboSort";
+import { DEFAULT_SORT_VALUE, nextSortState, resolveSortValue, sortCandidateReasons, sortModelIdsBySortValue, withCandidateSortValue } from "@/lib/optimizer/comboSort";
 // 复用统一的禁用判断，历史评估里残留的模型也能识别出已被手动禁用。
 import { isModelDisabled } from "@/lib/optimizer/modelIdentity";
+// 供应商别名归一化：屏蔽列表统一按 registry id 比较，避免别名与 id 不匹配。
+import { canonicalProviderId } from "@/lib/optimizer/providerAliases";
 // 储值/余额行的识别口径与配额跟踪器一致，避免积分列漏算余额型配额。
 import { isStoredValueRow } from "@/shared/utils/quotaRows";
 // 智能路由专用日志视图：只展示路由决策，不复用官方控制台日志组件。
@@ -885,7 +887,8 @@ function ScoreLegend() {
 }
 
 // 供应商分组头的三态全选：只处理当前分组内可见且可选的模型，limit 为每供应商上限（0 表示不限制）。
-function ProviderTriState({ provider, ids, selected, onChange, limit = 0 }) {
+// showCount 在不受上限约束的分组（如可达性探针）中显示 已选 n/m。
+function ProviderTriState({ provider, ids, selected, onChange, limit = 0, showCount = false }) {
   // 受控复选框需要手动同步 indeterminate，checked 只能表达全选/未选。
   const inputRef = useRef(null);
   // 已选用集合判断，避免分组较大时反复 includes。
@@ -940,13 +943,18 @@ function ProviderTriState({ provider, ids, selected, onChange, limit = 0 }) {
         <span className={`rounded px-1 py-0.5 tabular-nums text-[10px] ${overLimit ? "bg-amber-500/10 text-amber-600" : "text-text-muted"}`} title={translateTemplate("Selected {selected}/{limit}", { selected: selectedCount, limit })}>
           {translateTemplate("Selected {selected}/{limit}", { selected: selectedCount, limit })}
         </span>
+      ) : showCount ? (
+        <span className="rounded px-1 py-0.5 tabular-nums text-[10px] text-text-muted">
+          {translateTemplate("Selected {selected}/{total}", { selected: selectedCount, total: ids.length })}
+        </span>
       ) : null}
     </span>
   );
 }
 
 // 按供应商分组的紧凑模型网格：探针、手动勾选和适配器候选共用，去掉列表内部滚动条。
-function GroupedModelGrid({ items, emptyText, renderItem, columns = "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4", renderGroupHeader, renderGroupSelect, sortGroups }) {
+// selectRight 把分组级全选放到行最右侧，默认仍放在行首。
+function GroupedModelGrid({ items, emptyText, renderItem, columns = "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4", renderGroupHeader, renderGroupSelect, sortGroups, selectRight = false }) {
   // 按供应商分组并保持稳定排序。
   const groups = useMemo(() => {
     const map = new Map();
@@ -968,8 +976,6 @@ function GroupedModelGrid({ items, emptyText, renderItem, columns = "sm:grid-col
       {groups.map(([provider, list]) => (
         <div key={provider} data-provider-group={provider}>
           <div className="mb-1 flex items-center gap-2 text-[11px] text-text-muted">
-            {/* 供应商级三态全选由调用方决定可选范围与上限。 */}
-            {renderGroupSelect ? renderGroupSelect(provider, list) : null}
             {/* 分组标题统一用注册表友好显示名，与当前供应商策略、规则下拉保持一致。 */}
             <span className="font-medium text-text-main">{providerDisplayName(provider)}</span>
             {/* 分组计数只统计启用模型；展示已禁用项时用 启用/总数 标明。 */}
@@ -977,6 +983,10 @@ function GroupedModelGrid({ items, emptyText, renderItem, columns = "sm:grid-col
               {list.filter((item) => !item.disabled).length}{list.some((item) => item.disabled) ? `/${list.length}` : ""}
             </span>
             {renderGroupHeader ? renderGroupHeader(provider, list) : null}
+            {/* 供应商级三态全选由调用方决定可选范围与上限。 */}
+            {selectRight ? (
+              <span className="ml-auto inline-flex shrink-0">{renderGroupSelect ? renderGroupSelect(provider, list) : null}</span>
+            ) : renderGroupSelect ? renderGroupSelect(provider, list) : null}
           </div>
           <div className={`grid grid-cols-1 gap-1.5 ${columns}`}>
             {list.map((item) => renderItem(item))}
@@ -1047,7 +1057,9 @@ function ModelPicker({ models, selected, onChange, onEditScore, maxPerProvider =
         renderItem={(model) => {
           // 供应商内模型名用于紧凑展示，完整 ID 保留在 title 中。
           const leaf = model.id.split("/").slice(1).join("/") || model.id;
-          // 无评估分时显示默认排序值 60，候选表不允许出现空分。
+          // 能力分：Badge 展示用，决定档位颜色；缺失时回退默认分 60。
+          const capabilityScore = model.compositeScore ?? model.score ?? DEFAULT_SORT_VALUE;
+          // 排序值：路由优先级候选，供后续排序使用；UI 不直接显示。
           const sortValue = Math.round(resolveSortValue(model));
           return (
             <label key={model.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] ${selected.includes(model.id) ? "border-brand-500/40 bg-brand-500/5" : "border-border-subtle bg-surface"}`}>
@@ -1062,7 +1074,8 @@ function ModelPicker({ models, selected, onChange, onEditScore, maxPerProvider =
                   <span className="truncate font-medium text-text-main" title={model.id}>{leaf}</span>
                   {model.authorized ? <span className="shrink-0 rounded bg-brand-500/10 px-1 py-0.5 text-[10px] text-brand-600">{translate("Authorized combo")}</span> : null}
                   <span className="shrink-0 text-[10px] text-text-muted">{translate("Score")}</span>
-                  <ScoreBadge score={sortValue} onEdit={onEditScore ? () => onEditScore(model.id, model.provider) : undefined} />
+                  {/* Badge 展示能力分（档位筛选用），点击可编辑；排序值在另一处独立编辑。 */}
+                  <ScoreBadge score={Math.round(capabilityScore)} onEdit={onEditScore ? () => onEditScore(model.id, model.provider) : undefined} />
                 </span>
                 <span className="block truncate text-[10px] text-text-muted" title={model.id}>{model.id}</span>
               </span>
@@ -1138,10 +1151,10 @@ export default function OptimizerClient() {
   const [preview, setPreview] = useState(null);
   // 生成预览时实际使用的候选范围，创建时复用，避免预览和写入范围不一致。
   const [previewRequest, setPreviewRequest] = useState(null);
-  // 预览中每个模型的手动排序序号：{ [model]: number }，同分时作为次级排序。
-  const [previewOrder, setPreviewOrder] = useState({});
-  // 候选表列头排序：默认按分数从高到低，点击同一列切换升降序。
-  const [candidateSort, setCandidateSort] = useState({ key: "score", direction: "desc" });
+  // 预览中每个模型的手动排序值：{ [model]: number }，默认展示评估分或 60，编辑后驱动预览和保存顺序。
+  const [previewSortValues, setPreviewSortValues] = useState({});
+  // 候选表列头排序：默认按分数升序（好的排前，直觉正序），点击同一列切换升降序。
+  const [candidateSort, setCandidateSort] = useState({ key: "score", direction: "asc" });
   // 授权组合搜索词。
   const [comboQuery, setComboQuery] = useState("");
   // 历史日志扫描范围，默认最近 3 个有归档的日志日。
@@ -2003,8 +2016,8 @@ export default function OptimizerClient() {
   const clearPreview = () => {
     setPreview(null);
     setPreviewRequest(null);
-    // 手动排序序号随预览一起清空，重新生成后再从空开始。
-    setPreviewOrder({});
+    // 手动排序值随预览一起清空，重新生成后回到各模型的默认排序值。
+    setPreviewSortValues({});
     // 未手动编辑的名称由后端按能力生成，条件变化后一并清理。
     if (!nameManuallyEdited) setComboName("");
   };
@@ -2074,8 +2087,8 @@ export default function OptimizerClient() {
         setPreview(payload.preview);
         // 记录本次生成的中文日志，供「日志」选项卡查看前置策略与最终入选。
         setComboLogs((current) => [...buildComboLogs(payload.preview, tier), ...current]);
-        // 新预览重置手动排序，避免沿用上一档的旧序号。
-        setPreviewOrder({});
+        // 新预览重置手动排序值，避免沿用上一档的旧值。
+        setPreviewSortValues({});
         // 创建时沿用预览的目标能力、分数维度和候选范围。
         setPreviewRequest({
           targetCapability: "text",
@@ -2103,8 +2116,10 @@ export default function OptimizerClient() {
       body: JSON.stringify({
         mode: "create",
         ...previewRequest,
-        // 提交用户在预览中最终勾选的名单；后端仍会校验授权、禁用和可路由状态。
-        selectedModels: preview.models,
+        // 提交用户在预览中最终勾选的名单，按排序值从小到大（小=优先）排列；后端仍会校验授权、禁用和可路由状态。
+        selectedModels: previewModelsForSave,
+        // 排序值随名单一起提交，后端按同一口径落库，避免保存后顺序回退。
+        sortValues: previewSortValueMap,
         // 名称留空时由后端生成默认名称，避免用户清空输入后无法创建。
         name: preview.name?.trim() || undefined,
       }),
@@ -2143,7 +2158,9 @@ export default function OptimizerClient() {
         // 覆盖：未入选的旧成员会被移除，而不是追加到末尾。
         overwrite: true,
         ...previewRequest,
-        selectedModels: preview.models,
+        // 覆盖顺序与预览一致：按排序值从小到大（小=优先），同分保持原始顺序。
+        selectedModels: previewModelsForSave,
+        sortValues: previewSortValueMap,
         name: target.name,
       }),
     })
@@ -2244,8 +2261,8 @@ export default function OptimizerClient() {
   // 历史评估里存在、当前目录已下线的模型仍显示卡片，避免结果凭空消失。
   // 被屏蔽的供应商同样不显示，保证屏蔽策略对可达性探针也生效。
   const probeView = useMemo(() => {
-    // 屏蔽供应商集合，与适配器候选和分数组合共用同一口径。
-    const shieldedSet = new Set((settings?.shieldedProviders || []).map((provider) => String(provider).toLowerCase()));
+    // 屏蔽供应商集合：统一归一化到 registry id，alias 与 id 可以互相命中。
+    const shieldedSet = new Set((settings?.shieldedProviders || []).map((provider) => canonicalProviderId(String(provider))));
     const merged = new Map();
     for (const model of modelOptions) {
       merged.set(model.id, { ...model, disabled: model.disabled || locallyDisabled.has(model.id), assessment: latestReachability.get(model.id) || null });
@@ -2270,8 +2287,8 @@ export default function OptimizerClient() {
     const hiddenDisabledCount = all.filter((model) => model.disabled).length;
     const keyword = probeQuery.trim().toLowerCase();
     const cards = all
-      // 屏蔽供应商的模型直接排除，不进入探针视图。
-      .filter((model) => !shieldedSet.has(String(model.provider).toLowerCase()))
+      // 屏蔽供应商的模型直接排除，不进入探针视图；模型 provider 可能是别名，先归一化再比较。
+      .filter((model) => !shieldedSet.has(canonicalProviderId(String(model.provider))))
       .filter((model) => showDisabledProbe || !model.disabled)
       .filter((model) => !keyword || model.id.toLowerCase().includes(keyword));
     return { cards, hiddenDisabledCount };
@@ -2303,29 +2320,34 @@ export default function OptimizerClient() {
   // 屏蔽供应商的可选项：已配置账号的供应商 + 完整模型目录里出现的供应商，去重后按显示名排序。
   // 使用 modelOptions 而非 probeCards，因为 probeCards 自身已被屏蔽过滤，会导致已屏蔽的供应商无法再取消勾选。
   const shieldProviderOptions = useMemo(() => {
+    // 以归一化后的 registry id 作为去重键，避免 alias 与 id 显示成两条同名选项。
     const map = new Map();
     for (const item of configuredProviders) {
-      const key = String(item.provider).toLowerCase();
-      if (key) map.set(key, { provider: item.provider, name: item.name || providerDisplayName(item.provider) });
+      const key = canonicalProviderId(String(item.provider));
+      if (key) map.set(key, { provider: key, name: item.name || providerDisplayName(key) });
     }
     for (const model of modelOptions) {
-      const key = String(model.provider || "").toLowerCase();
+      // 模型 provider 可能是 alias，归一化后再判断是否已有同名供应商。
+      const key = canonicalProviderId(String(model.provider || ""));
       if (key && !map.has(key)) map.set(key, { provider: key, name: providerDisplayName(key) });
     }
     return [...map.values()].sort((left, right) => left.name.localeCompare(right.name));
   }, [configuredProviders, modelOptions]);
 
-  // 屏蔽供应商集合：统一小写，供适配器候选和分数组合的本地即时过滤。
+  // 屏蔽供应商集合：统一归一化为 registry id，供适配器候选和分数组合的本地即时过滤。
   const shieldedProviderSet = useMemo(
-    () => new Set((settings?.shieldedProviders || []).map((provider) => String(provider).toLowerCase())),
+    () => new Set((settings?.shieldedProviders || []).map((provider) => canonicalProviderId(String(provider)))),
     [settings?.shieldedProviders],
   );
 
   // 切换某个供应商的屏蔽状态；变更进入设置草稿，由页面底部的保存按钮统一持久化。
   const toggleShieldedProvider = (provider) => {
-    const key = String(provider).toLowerCase();
+    // 入参与已有值都按规范 id 比较，避免 qwc / qwenwork-cn 这类别名写法重复添加。
+    const key = canonicalProviderId(String(provider));
     const current = settings?.shieldedProviders || [];
-    const next = current.includes(key) ? current.filter((item) => String(item).toLowerCase() !== key) : [...current, key];
+    const next = current.some((item) => canonicalProviderId(String(item)) === key)
+      ? current.filter((item) => canonicalProviderId(String(item)) !== key)
+      : [...current, key];
     updateSetting("shieldedProviders", next);
   };
 
@@ -2375,10 +2397,25 @@ export default function OptimizerClient() {
     return Number.isFinite(value) && value > 0 ? Math.min(8, Math.max(1, Math.floor(value))) : 2;
   }, [comboMaxPerProvider, settings?.comboMaxModelsPerProvider]);
 
-  // 预览候选排序：按当前列头排序值排列；缺分用默认分兜底，同分保持稳定。
+  // 预览候选排序：按当前列头排序值排列；手动编辑的排序值优先，同分保持原顺序。
   const previewReasonsSorted = useMemo(
-    () => sortCandidateReasons(preview?.reasons || [], candidateSort.key, candidateSort.direction, previewOrder),
-    [preview?.reasons, candidateSort, previewOrder],
+    () => sortCandidateReasons(preview?.reasons || [], candidateSort.key, candidateSort.direction, {}, previewSortValues),
+    [preview?.reasons, candidateSort, previewSortValues],
+  );
+
+  // 预览每个模型的最终排序值：默认评估分/60，用户编辑后覆盖；预览和保存共用同一份口径。
+  const previewSortValueMap = useMemo(() => {
+    const map = {};
+    for (const reason of preview?.reasons || []) {
+      map[reason.model] = resolveSortValue(reason, previewSortValues);
+    }
+    return map;
+  }, [preview?.reasons, previewSortValues]);
+
+  // 最终保存顺序：只对当前勾选的模型按排序值从小到大（小=优先）排列，同分保持预览中的原始顺序。
+  const previewModelsForSave = useMemo(
+    () => sortModelIdsBySortValue(preview?.models || [], previewSortValueMap),
+    [preview?.models, previewSortValueMap],
   );
 
   // 运行记录和统计数据；保持数组引用稳定，避免恢复 effect 每次渲染重复触发。
@@ -3322,7 +3359,7 @@ export default function OptimizerClient() {
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[11px] font-medium text-text-muted">{translate("Shield providers from adapter defaults and score combos")}</span>
                 <div className="flex items-center gap-2 text-[11px]">
-                  <button type="button" className="text-brand-500 hover:underline" onClick={() => updateSetting("shieldedProviders", shieldProviderOptions.map((item) => String(item.provider).toLowerCase()))}>
+                  <button type="button" className="text-brand-500 hover:underline" onClick={() => updateSetting("shieldedProviders", shieldProviderOptions.map((item) => canonicalProviderId(String(item.provider))))}>
                     {translate("Select all")}
                   </button>
                   <span className="text-border">|</span>
@@ -3333,7 +3370,7 @@ export default function OptimizerClient() {
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {shieldProviderOptions.map((item) => {
-                  const checked = shieldedProviderSet.has(String(item.provider).toLowerCase());
+                  const checked = shieldedProviderSet.has(canonicalProviderId(String(item.provider)));
                   return (
                     <label
                       key={item.provider}
@@ -3430,6 +3467,17 @@ export default function OptimizerClient() {
               <GroupedModelGrid
                 items={probeCards}
                 emptyText={translate("No matching models. Try a different search term.")}
+                selectRight
+                renderGroupSelect={(provider, list) => (
+                  <ProviderTriState
+                    provider={provider}
+                    // 禁用模型不能发起计费探针，全选和计数都只统计可选模型。
+                    ids={list.filter((model) => !model.disabled).map((model) => model.id)}
+                    selected={selectedModels}
+                    onChange={setSelectedModels}
+                    showCount
+                  />
+                )}
                 renderItem={(model) => {
                   const checked = selectedModels.includes(model.id);
                   // 正在评估的模型行高亮，并在行内显示“正在评估”，而不是只在顶部显示进度。
@@ -3582,12 +3630,12 @@ export default function OptimizerClient() {
               // 候选：遍历 modelOptions 用 buildCapabilityScores fallback 拿到 vision/audio 分，≥ 50 的才进候选。
               const visionCandidates = modelOptions
                 .map((m) => ({ id: m.id, provider: m.provider || "", score: capabilityScoresFor(m.id, m.provider || "").vision, unreachable: isUnreachable(m.id) }))
-                .filter((c) => !shieldedProviderSet.has(String(c.provider).toLowerCase()))
+                .filter((c) => !shieldedProviderSet.has(canonicalProviderId(String(c.provider))))
                 .filter((c) => c.score != null && c.score >= 50)
                 .sort((a, b) => b.score - a.score);
               const audioCandidates = modelOptions
                 .map((m) => ({ id: m.id, provider: m.provider || "", score: capabilityScoresFor(m.id, m.provider || "").audio, unreachable: isUnreachable(m.id) }))
-                .filter((c) => !shieldedProviderSet.has(String(c.provider).toLowerCase()))
+                .filter((c) => !shieldedProviderSet.has(canonicalProviderId(String(c.provider))))
                 .filter((c) => c.score != null && c.score >= 50)
                 .sort((a, b) => b.score - a.score);
 
@@ -3763,15 +3811,22 @@ export default function OptimizerClient() {
               ) : null}
               {/* 生成标准：档位过滤之外，只保留每供应商上限和总数上限。 */}
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={translate("Max models per provider")} hint={translate("Includes the provider representative")}>
+                <Field label={translate("Max models per provider")} hint={translate("Includes the provider representative; auto-expands max total models when raised high")}>
                   <input
                     type="number"
                     min="1"
-                    max="8"
+                    max="100"
                     className={inputClassName}
                     value={comboMaxPerProvider}
                     onChange={(event) => {
-                      setComboMaxPerProvider(event.target.value);
+                      const nextProvider = event.target.value;
+                      // 调大每供应商上限时，自动同步放大总数上限，避免 silent clamp。
+                      const providerNum = Number(nextProvider);
+                      const totalNum = Number(comboMaxTotal);
+                      if (Number.isFinite(providerNum) && providerNum > 0 && (!Number.isFinite(totalNum) || totalNum < providerNum)) {
+                        setComboMaxTotal(String(providerNum));
+                      }
+                      setComboMaxPerProvider(nextProvider);
                       clearPreview();
                     }}
                   />
@@ -3921,22 +3976,24 @@ export default function OptimizerClient() {
                     renderItem={(reason) => {
                       const selected = reason.selected !== false && preview.models?.includes(reason.model);
                       const leaf = reason.leafName || String(reason.model).split("/").slice(1).join("/") || reason.model;
-                      // 排序值始终有值：缺失评估分时显示默认分，避免表格出现空分。
+                      // 能力分：展示用，决定档位徽标颜色和档位筛选；缺失时显示默认分。
+                      const capabilityScore = reason.score ?? DEFAULT_SORT_VALUE;
+                      // 排序值：路由优先级，可独立编辑，默认等于能力分。
                       const sortValue = Math.round(resolveSortValue(reason));
                       return (
                         <div key={reason.model} className={`rounded-lg border p-2 text-[11px] text-text-main ${selected ? "border-brand-500/20 bg-brand-500/5" : "border-border-subtle bg-surface-2/30 opacity-75"}`}>
                           <div className="flex items-center gap-2">
                             <input
                               type="number"
-                              min="1"
+                              min="0"
                               step="1"
-                              aria-label={translate("Manual sort order")}
-                              title={translate("Manual sort order (tie-breaker only)")}
-                              value={previewOrder[reason.model] ?? ""}
-                              placeholder="—"
+                              aria-label={translate("Sort value")}
+                              title={translate("Sort value (ascending; smaller numbers rank first; ties keep the original order)")}
+                              // 默认显示评估分或 60；手动编辑值优先，清空后回到默认值。
+                              value={previewSortValues[reason.model] ?? sortValue}
                               onChange={(event) => {
                                 const raw = event.target.value;
-                                setPreviewOrder((current) => {
+                                setPreviewSortValues((current) => {
                                   const next = { ...current };
                                   if (raw === "") delete next[reason.model];
                                   else next[reason.model] = raw;
@@ -3949,7 +4006,7 @@ export default function OptimizerClient() {
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-1.5">
                                 <span className="truncate font-medium" title={reason.model}>{leaf}</span>
-                                <Badge tone={sortValue >= 80 ? "green" : sortValue >= 60 ? "brand" : "amber"}>{translate("Score")} {sortValue}</Badge>
+                                <Badge tone={capabilityScore >= 80 ? "green" : capabilityScore >= 60 ? "brand" : "amber"}>{translate("Score")} {Math.round(capabilityScore)}</Badge>
                                 <Badge tone={selected ? "green" : "neutral"}>{selected ? translate("Included") : translate("Not included")}</Badge>
                               </span>
                               <span className="block truncate text-[10px] text-text-muted" title={reason.model}>{reason.model}</span>

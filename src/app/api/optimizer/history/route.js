@@ -1,4 +1,5 @@
 // 从本机按天归档日志生成只读策略建议。
+import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { getCombos } from "@/lib/db/repos/combosRepo.js";
@@ -6,6 +7,8 @@ import { getDataDir } from "@/lib/dataDir.js";
 import { scanHistoryStrategy } from "@/lib/optimizer/historyAdvisor.js";
 import { isModelDisabled } from "@/lib/optimizer/modelIdentity.js";
 import { getDisabledModels } from "@/lib/disabledModelsDb.js";
+// 实时 console 缓冲：dev 模式或归档滞后时近期事件只在内存里。
+import { getConsoleLogEntries } from "@/lib/consoleLogBuffer.js";
 
 // 强制按请求读取最新文件，不缓存分析结果。
 export const dynamic = "force-dynamic";
@@ -35,9 +38,62 @@ export async function POST(request) {
   // 日志目录与桌面版数据目录保持一致。
   const dataDir = getDataDir();
   const logDir = path.join(dataDir, "logs");
+  // liveLines 去重（评审第四轮 P0-1）：
+  // custom-server 模式下同一条 console 行同时进实时缓冲和归档文件，
+  // 历史扫描同时读两者会把同一事件算两遍。改用 watermark 语义：
+  // 1. 列目录取最新归档文件（已按本地日期排序，无 UTC 问题）；
+  // 2. 判断归档是否 stale（最新归档日期 < 今天本地日期）；
+  // 3. 归档 stale → 读完整缓冲（宁可重复一点也不丢 recent 信号——评审 P0-1 核心诉求）；
+  // 4. 归档是今天的 → 尝试 watermark（缓冲行没有原生时间戳，
+  //    用归档文件大小估算行数，取缓冲里不在归档行数范围的部分做近似增量）。
+  let liveLines = [];
+  try {
+    const allLogs = await fs.readdir(logDir).catch(() => []);
+    const logFiles = allLogs.filter((n) => /^app-\d{4}-\d{2}-\d{2}\.log$/.test(n)).sort();
+    if (logFiles.length > 0) {
+      const latestFile = logFiles[logFiles.length - 1];
+      // 从文件名提取日期字符串（本地日期，归档命名就是本地日期）。
+      const latestDate = latestFile.match(/(\d{4}-\d{2}-\d{2})/)[1];
+      // 计算今天的本地日期字符串（YYYY-MM-DD）。
+      const localToday = new Date();
+      const todayStr = `${localToday.getFullYear()}-${String(localToday.getMonth() + 1).padStart(2, "0")}-${String(localToday.getDate()).padStart(2, "0")}`;
+      const isStale = latestDate < todayStr;
+      if (isStale) {
+        // 归档停更（stale）：读完整缓冲，recent 信号优先级最高。
+        liveLines = getConsoleLogEntries(2000).map((entry) => entry.line);
+      } else {
+        // 今天有归档文件：尝试 watermark 语义。
+        const latestPath = path.join(logDir, latestFile);
+        const stat = await fs.stat(latestPath);
+        if (stat.size > 0) {
+          // 归档文件有内容：用文件大小估算已落盘行数，
+          // 取缓冲里不在这个范围的部分作为近似增量。
+          const buffer = getConsoleLogEntries(2000);
+          // 按平均每行 1KB 估算归档最新文件的已落盘行数（保守估计）。
+          const approxArchiveLines = Math.min(buffer.length, Math.max(50, Math.floor(stat.size / 1024)));
+          // 取缓冲尾部，跳过归档已覆盖的前 approxArchiveLines 条（近似）。
+          const tailCount = Math.max(50, buffer.length - approxArchiveLines);
+          liveLines = buffer.slice(-tailCount).map((entry) => entry.line);
+        } else {
+          // 归档文件空（刚创建）→ 读完整缓冲。
+          liveLines = getConsoleLogEntries(2000).map((entry) => entry.line);
+        }
+      }
+    } else {
+      // 完全没有归档文件：dev 模式，读完整缓冲。
+      liveLines = getConsoleLogEntries(2000).map((entry) => entry.line);
+    }
+  } catch {
+    // fs 异常：读完整缓冲兜底，牺牲去重换信号完整。
+    liveLines = getConsoleLogEntries(2000).map((entry) => entry.line);
+  }
   // 执行只读扫描，不调用 AI、不写数据库、不删除日志。
-  // 扫描历史日志；小时窗口存在时优先使用小时口径。
-  const report = await scanHistoryStrategy({ days, hours, combos: scopedCombos, logDir });
+  const report = await scanHistoryStrategy({ days, hours, combos: scopedCombos, logDir, liveLines });
+  // 调试日志：直接打印按供应商聚合的 recent 指标，确认窗口内计数是否正确。
+  console.log(`[history-scan] hours=${hours ?? "(null)"} days=${days} providers_in_combo=${scopedCombos.map(c => `${c.name}(${c.models?.length ?? 0})`).join(", ")} recommendations=${report.recommendations?.length ?? 0}`);
+  if (report.recommendations?.length > 0) {
+    console.log(`[history-scan] per-provider:`, report.recommendations.map(r => `${r.provider || r.comboName || "?"} action=${r.action} category=${r.category} weight=${r.weight} models=${r.models?.join(",") || "?"}`).join(" | "));
+  }
   // 历史建议的模型证据也过滤禁用项；全部禁用时移除该条建议。
   report.recommendations = (report.recommendations || [])
     .map((recommendation) => {

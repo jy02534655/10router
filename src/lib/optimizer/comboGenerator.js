@@ -2,10 +2,12 @@
 
 // 复用统一的供应商和禁用模型身份判断。
 import { isModelDisabled, modelLeafName, modelProviderName } from "./modelIdentity.js";
+// 供应商别名归一化：屏蔽列表与候选 provider 可能是 alias，需统一到 registry id 再比较。
+import { canonicalProviderId } from "./providerAliases.js";
 // 复用统一评分口径：综合分为 text/code/tool 平均，图片与音频各取自身分数。
 import { aggregateModelCapabilityScores, applyManualScoreOverrides, buildCapabilityScores, SCORE_CAPABILITY_GROUPS } from "./capabilityScore.js";
 // 每个候选都带一个非空排序值；缺失评分时用默认分兜底。
-import { DEFAULT_SORT_VALUE } from "./comboSort.js";
+import { capabilityToSortValue } from "./comboSort.js";
 
 // 目标能力与现有探针、目录中常见别名的对应关系。
 const CAPABILITY_GROUPS = {
@@ -650,8 +652,8 @@ function evaluateCandidate(candidate, targetCapability, scoreDimension, trafficI
     catalogSupported,
     negativeStatus,
     score,
-    // 排序值始终非空：有分数用分数，缺失时用默认分兜底。
-    sortValue: typeof score === "number" && Number.isFinite(score) ? score : DEFAULT_SORT_VALUE,
+    // 排序值 = 100 - 能力分，小=优先；无分时默认 40（100-60）。
+    sortValue: capabilityToSortValue(score),
     // 标记是否启用分数优先排序，供比较函数使用。
     scoreFirst: Boolean(scoreDimension),
     latencyMs,
@@ -826,9 +828,10 @@ function readSelectionPolicy(input, providerCount, candidateCount) {
 
 // 按供应商覆盖、模型去重和额外名额选择最终成员。
 function selectComboMembers(candidates, input) {
-  // 读取可选的生成标准；0 表示不启用对应限制，保持旧调用行为不变。
-  const maxPerProvider = Math.max(0, Math.floor(Number(input.maxPerProvider) || 0));
-  const maxTotalModels = Math.max(0, Math.floor(Number(input.maxTotalModels) || 0));
+  // 档位模式判断：scoreTier 是 fast/advanced/auto 时视为档位模式，
+  // 档位筛选后同档候选的供应商数本来就少，需要放大参数避免每供应商只出 1 个模型。
+  const tierMode = typeof input.scoreTier === "string"
+    && ["fast", "advanced", "auto"].includes(input.scoreTier.toLowerCase());
   // 按供应商分组，排序沿用候选证据和流量比较结果。
   const groups = new Map();
   // 逐个候选加入对应供应商组。
@@ -839,6 +842,38 @@ function selectComboMembers(candidates, input) {
     if (!groups.has(provider)) groups.set(provider, []);
     // 加入当前候选。
     groups.get(provider).push(candidate);
+  }
+  // 档位模式参数放大：档位筛选后同档候选的供应商数本来就少，
+  // 如果还用默认的 extraMembers=2 和 maxPerProvider=0，会导致每供应商只出 1 个模型。
+  // 以下放大仅在用户未显式传入对应参数时生效，不覆盖手动设置。
+  // 档位模式时，若用户未显式设置每供应商上限，默认设为 2，保证每供应商至少能出 2 个同档候选。
+  if (tierMode && input.maxPerProvider === undefined) {
+    input.maxPerProvider = 2;
+  }
+  // 档位模式时，若用户未显式设置额外名额，设为供应商数，让每供应商至少能有一个备用名额。
+  if (tierMode && input.extraMembers === undefined && input.backupCount === undefined) {
+    input.extraMembers = groups.size;
+  }
+  // 档位模式时，若决策预算还够，放大到供应商数 * 2，配合 maxPerProvider=2 使用。
+  if (tierMode && input.decisionBudget === undefined) {
+    input.decisionBudget = Math.max(8, groups.size * 2);
+  }
+  // 读取可选的生成标准；0 表示不启用对应限制，保持旧调用行为不变。
+  let maxPerProvider = Math.max(0, Math.floor(Number(input.maxPerProvider) || 0));
+  let maxTotalModels = Math.max(0, Math.floor(Number(input.maxTotalModels) || 0));
+  // 联动：只在 maxTotalModels 是"未显式设置"时才自动放开，尊重用户显式小值。
+  // 判断"未显式设置"：input.maxTotalModels === undefined 或显式传 0（无限制）。
+  // 用户显式传了 maxTotalModels（比如想硬夹到 1）时，保持用户意图，不自动放大。
+  const totalNotExplicit = input.maxTotalModels === undefined
+    || Number(input.maxTotalModels) === 0
+    || !Number.isFinite(Number(input.maxTotalModels));
+  if (maxPerProvider > 0 && totalNotExplicit) {
+    // 用户调大每供应商上限后，自动放开总数上限，避免 silent clamp。
+    // 比如 maxPerProvider=123 × 5 供应商 = 615，总数上限需要至少 615。
+    const minimumTotal = groups.size * maxPerProvider;
+    if (maxTotalModels < minimumTotal) {
+      maxTotalModels = Math.max(maxTotalModels, Math.ceil(minimumTotal * 1.2));
+    }
   }
   // 读取数量策略。
   const policy = readSelectionPolicy(input, groups.size, candidates.length);
@@ -956,7 +991,7 @@ function selectComboMembers(candidates, input) {
     provider: candidate.provider,
     leafName: candidate.leafName,
     // 未入选候选也保留非空排序值，便于表格和日志统一展示。
-    sortValue: candidate.evaluation?.sortValue ?? DEFAULT_SORT_VALUE,
+    sortValue: candidate.evaluation?.sortValue ?? capabilityToSortValue(null),
     reason: candidate.selectionReason,
   }));
   // 计算仅供界面展示的相对决策开销，不虚构 token 或金额。
@@ -1052,8 +1087,8 @@ export function generateComboPreview(options = {}) {
   const allowedRefs = allowedProvided ? buildReferenceSet(input.allowedModels) : null;
   // 将手动禁用列表转换为别名集合。
   const disabledRefs = buildReferenceSet(input.manuallyDisabled);
-  // 被屏蔽的供应商集合：供应商标识统一为小写，避免大小写导致漏判。
-  const shieldedProviders = new Set(toArray(input.shieldedProviders).map((provider) => String(provider).trim().toLowerCase()).filter(Boolean));
+  // 被屏蔽的供应商集合：统一归一化为 registry id，避免 alias 与 id 写法不同导致漏判。
+  const shieldedProviders = new Set(toArray(input.shieldedProviders).map((provider) => canonicalProviderId(String(provider))).filter(Boolean));
   // 保存通过范围过滤的候选。
   const candidates = [];
   // 保存所有被排除条目及机器可读原因。
@@ -1089,8 +1124,8 @@ export function generateComboPreview(options = {}) {
       excluded.push({ model: candidate.id, reason: "combo_disabled" });
       return;
     }
-    // 用户勾选屏蔽的供应商不参与生成，直接排除并记录原因。
-    if (shieldedProviders.has(String(candidate.provider).toLowerCase())) {
+    // 用户勾选屏蔽的供应商不参与生成，直接排除并记录原因；候选 provider 可能是 alias，先归一化。
+    if (shieldedProviders.has(canonicalProviderId(String(candidate.provider)))) {
       excluded.push({ model: candidate.id, reason: "provider_shielded" });
       return;
     }
@@ -1184,11 +1219,12 @@ export function generateComboPreview(options = {}) {
   }
   // 根据供应商覆盖和决策成本选择最终成员，而不是默认加入全部候选。
   const selection = selectComboMembers(candidates, input);
-  // 按分数生成组合时，预览与最终保存顺序统一按排序值从高到低；
+  // 按分数生成组合时，预览与最终保存顺序统一按排序值从小到大（小=优先）；
   // 同分按原始索引保持稳定。未启用分数维度的旧调用保留原有证据顺序。
   if (normalizedScoreDimension) {
     selection.selected.sort((left, right) => {
-      const scoreDiff = right.evaluation.sortValue - left.evaluation.sortValue;
+      // 升序：sortValue 小（好模型）排前。
+      const scoreDiff = left.evaluation.sortValue - right.evaluation.sortValue;
       if (scoreDiff) return scoreDiff;
       if (left.originalIndex !== right.originalIndex) return left.originalIndex - right.originalIndex;
       return left.id.localeCompare(right.id);

@@ -150,15 +150,25 @@ describe("model rate-limit cooldown merge rules", () => {
   // 无响应头的最小策略，基线与上限清晰。
   const base = { baseSeconds: 60, maxSeconds: 3600, backoffMultiplier: 2, respectRetryAfter: true };
 
-  it("上一次窗口更长时保持原截止时间（600s 后收到 60s 不缩短）", () => {
-    // 首次要求 600 秒。
+  it("同模型更短明确信号可以打断长窗口（跨模型不行）", () => {
+    // 评审第四轮 P0-3：截断需要同模型（模型 B 短信号不代表模型 A 恢复）。
+    // 这里用同模型验证截断生效的正例。
     const first = recordModelRateLimit("p/a", { ...base, now: T0, headers: new Headers({ "retry-after": "600" }) });
     expect(first.expiresAt).toBe(T0 + 600250);
-    // 30 秒后再收到一个更短的 60 秒，截止时间不得提前。
+    // 30 秒后同模型收到更短的 60 秒明确信号，截断生效。
+    const second = recordModelRateLimit("p/a", { ...base, now: T0 + 30000, headers: new Headers({ "retry-after": "60" }) });
+    expect(second.expiresAt).toBe(T0 + 90250);
+    expect(second.cooldownMs).toBe(60250);
+  });
+
+  it("跨模型更短信号不能截断长窗口（评审 P0-3）", () => {
+    // 评审第四轮 P0-3：冷却键是 provider（所有模型共享一个窗口），
+    // 模型 B 的短 rate_limit 不代表模型 A 的 rate_limit 已恢复。
+    recordModelRateLimit("p/a", { ...base, now: T0, headers: new Headers({ "retry-after": "600" }) });
+    // 跨模型 second，不截断。
     const second = recordModelRateLimit("p/b", { ...base, now: T0 + 30000, headers: new Headers({ "retry-after": "60" }) });
+    // expiresAt 保持 prevUntil（T0+600250），不截断到 T0+90250。
     expect(second.expiresAt).toBe(T0 + 600250);
-    expect(second.cooldownMs).toBe(570250);
-    expect(second.expiresAt - (T0 + 30000)).toBeGreaterThanOrEqual(570000);
   });
 
   it("上游给出更长的重置时间时延长窗口", () => {
@@ -206,15 +216,20 @@ describe("model rate-limit cooldown merge rules", () => {
     expect(fresh.cooldownMs).toBe(60000);
   });
 
-  it("明确等待时间与退避取较大值，仍受 maxSeconds 封顶", () => {
-    // 退避 60 秒但上游只给 5 秒：必须按退避保护，不能提前放行。
+  it("明确 Retry-After 覆盖退避（优先级链），过长 Retry-After 仍受封顶", () => {
+    // 评审 P0-1：显式 Retry-After 是上游直接的等待指令，必须覆盖退避，
+    // 不能被高 consecutive 的退避盖过。上游说 5 秒就等 5 秒，
+    // 退避是"完全无线索时的防御"，不是"任何时候都比上游信号硬"。
     const shorter = recordModelRateLimit("p/a", { ...base, now: T0, headers: new Headers({ "retry-after": "5" }) });
     expect(shorter.source).toBe("retry_after");
-    expect(shorter.cooldownMs).toBe(60000);
-    // 超过上限的等待被截断（基础时长 5 秒，上限 30 秒）。
+    // 5s + 250ms 抖动，不再被 60s 退避盖过。
+    expect(shorter.cooldownMs).toBe(5250);
+    // Retry-After 过长（1h）时先被 retryAfterMaxSeconds=900s 封顶，
+    // 再被 maxSeconds=30s 收紧——双重封顶都生效。
     const capped = recordModelRateLimit("q/a", { ...base, baseSeconds: 5, maxSeconds: 30, now: T0, headers: new Headers({ "retry-after": "3600" }) });
     expect(capped.cooldownMs).toBe(30000);
     expect(capped.expiresAt).toBe(T0 + 30000);
+    expect(capped.retryAfterTruncated).toBe(true);
   });
 
   it("记录上报上一次截止时间，便于解释窗口为何未缩短", () => {
@@ -226,15 +241,19 @@ describe("model rate-limit cooldown merge rules", () => {
     expect(second.prevExpiresAt).toBe(T0 + 600250);
   });
 
-  it("同一冷却周期内 listed expiresAt 单调不减", () => {
-    // 连续三次信号：显式 600 秒 → 60 秒 → 无头。
+  it("同模型明确信号可缩短窗口，跨模型不截断；无头退避只延长", () => {
+    // 评审第四轮 P0-3：截断需要同模型。这里用同模型串验证三个阶段。
     recordModelRateLimit("p/a", { ...base, now: T0, headers: new Headers({ "retry-after": "600" }) });
     const before = listProviderRateLimits({ now: T0 + 1000 })[0].expiresAt;
-    recordModelRateLimit("p/b", { ...base, now: T0 + 2000, headers: new Headers({ "retry-after": "60" }) });
+    // 同模型明确信号 60s：可以打断 600s 长窗口。
+    recordModelRateLimit("p/a", { ...base, now: T0 + 2000, headers: new Headers({ "retry-after": "60" }) });
     const middle = listProviderRateLimits({ now: T0 + 3000 })[0].expiresAt;
-    recordModelRateLimit("p/c", { ...base, now: T0 + 4000, headers: new Headers() });
+    // 无头退避没有明确来源，不截断，只延长或保持。
+    recordModelRateLimit("p/a", { ...base, now: T0 + 4000, headers: new Headers() });
     const after = listProviderRateLimits({ now: T0 + 5000 })[0].expiresAt;
-    expect(middle).toBeGreaterThanOrEqual(before);
+    // 同模型明确信号可以把窗口截短。
+    expect(middle).toBeLessThan(before);
+    // 无头退避没有缩短能力，只延长或保持。
     expect(after).toBeGreaterThanOrEqual(middle);
   });
   it("连续次数封顶在 MAX_CONSECUTIVE，退避不会无限翻倍", () => {
@@ -277,15 +296,28 @@ describe("model rate-limit cooldown merge rules", () => {
     expect(later.total).toBe(2);
   });
 
-  it("账号锁时长作为退避下限，上游 reset 仍然优先", () => {
+  it("账号锁时长作为退避下限，账号锁绝对时长不再被误标成 retry_after", () => {
     // 上游没有明确 reset 时用账号锁时长兜底，来源标注为账号锁而不是指数退避。
     const fromLock = recordModelRateLimit("p/a", { ...base, now: T0, status: 429, fallbackMs: 9000 });
     expect(fromLock.cooldownMs).toBe(9000);
     expect(fromLock.source).toBe("account_lock");
-    // 上游给出更长的绝对 reset 时以它为准（并加 250ms 余量）。
-    const withReset = recordModelRateLimit("p/b", { ...base, now: T0, status: 429, explicitUntilMs: T0 + 30000, fallbackMs: 9000 });
-    expect(withReset.cooldownMs).toBe(30250);
-    expect(withReset.source).toBe("retry_after");
+    // 只有账号锁绝对时长（explicitUntilMs）没有 Retry-After 头时：
+    // 新逻辑 source="account_lock_until"（不再误标成 retry_after），
+    // 且账号锁走 maxSeconds 封顶（不被 retryAfterMaxSeconds 夹住），不加 250ms 抖动。
+    const withLockUntil = recordModelRateLimit("p/b", { ...base, now: T0, status: 429, explicitUntilMs: T0 + 30000, fallbackMs: 9000 });
+    expect(withLockUntil.cooldownMs).toBe(30000);   // 精确值，无 250ms 抖动
+    expect(withLockUntil.source).toBe("account_lock_until");
+    // 评审第四轮 P0-2：Retry-After + explicitUntilMs 同时存在时取 Math.max，
+    // 账号锁是内部强信号，不应被上游短 Retry-After 覆盖。
+    const withRetryAfter = recordModelRateLimit("p/c", { ...base, now: T0, status: 429, headers: new Headers({ "retry-after": "25" }), explicitUntilMs: T0 + 30000 });
+    // Retry-After 25s + 250ms = 25250 < 账号锁剩余 30000 → 取账号锁。
+    expect(withRetryAfter.cooldownMs).toBe(30000);
+    expect(withRetryAfter.source).toBe("account_lock_until");
+    // 反方向：账号锁短、Retry-After 长 → Retry-After 赢。
+    const withLockShort = recordModelRateLimit("p/d", { ...base, now: T0, status: 429, headers: new Headers({ "retry-after": "60" }), explicitUntilMs: T0 + 10000 });
+    // Retry-After 60s + 250ms = 60250 > 账号锁剩余 10000 → 取 Retry-After。
+    expect(withLockShort.cooldownMs).toBe(60250);
+    expect(withLockShort.source).toBe("retry_after");
   });
 
   it("409 且无明确 reset 时来源是 account_lock，不是 backoff", () => {

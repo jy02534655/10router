@@ -6,6 +6,7 @@ import { getSettings } from "@/lib/db/repos/settingsRepo.js";
 import { buildModelsList } from "@/app/api/v1/models/route.js";
 import { getDisabledModels } from "@/lib/disabledModelsDb.js";
 import { generateComboPreview } from "@/lib/optimizer/comboGenerator.js";
+import { resolveSortValue, sortModelIdsBySortValue } from "@/lib/optimizer/comboSort.js";
 import { resetComboRotation } from "open-sse/services/combo.js";
 
 // 构造当前可路由模型目录及能力映射，键为完整模型名。
@@ -73,6 +74,8 @@ export async function POST(request) {
   // 手动勾选非空时只评估这些模型；空数组保留到写分支返回明确错误，不会回退成全量。
   const generationModels = manualSelection || requestedModels;
   // 生成预览。
+  const effectiveMaxPerProvider = manualSelectionProvided ? 0 : (body.maxPerProvider ?? settings.comboMaxModelsPerProvider);
+  const effectiveMaxTotalModels = manualSelectionProvided ? 0 : (body.maxTotalModels ?? settings.comboMaxTotalModels);
   const preview = generateComboPreview({
     // 目标能力固定综合文本；图片/音频默认模型由适配器配置负责。
     targetCapability: "text",
@@ -85,8 +88,8 @@ export async function POST(request) {
     // 被屏蔽的供应商不参与生成，过滤在组合生成器内按供应商执行。
     shieldedProviders: settings.shieldedProviders,
     // 生成标准：只按档位过滤分数；每供应商上限和组合总上限仍可配置，手动勾选时由用户名单决定，不裁剪。
-    maxPerProvider: manualSelectionProvided ? 0 : (body.maxPerProvider ?? settings.comboMaxModelsPerProvider),
-    maxTotalModels: manualSelectionProvided ? 0 : (body.maxTotalModels ?? settings.comboMaxTotalModels),
+    maxPerProvider: effectiveMaxPerProvider,
+    maxTotalModels: effectiveMaxTotalModels,
     models: generationModels.map((id) => ({ id, routable: catalog.ids.includes(id) })),
     assessments,
     catalogCapabilities: body.catalogCapabilities || catalog.capabilities,
@@ -117,11 +120,17 @@ export async function POST(request) {
   }
   // 没有候选时禁止写入空组合。
   if (!preview.models.length) return NextResponse.json({ error: "没有符合授权范围的候选模型", preview }, { status: 400 });
+  // 预览中手动编辑的排序值：只接受对象，空值/非法值回退预览自身的排序值。
+  const requestedSortValues = body.sortValues && typeof body.sortValues === "object" && !Array.isArray(body.sortValues) ? body.sortValues : {};
+  // 预览行和候选 ID 共用的最终排序值映射。
+  const sortValueMap = Object.fromEntries((preview.reasons || []).map((reason) => [reason.model, resolveSortValue(reason, requestedSortValues)]));
+  // 最终保存顺序与预览一致：排序值从小到大（小=优先），同分保持预览中的原始顺序。
+  const orderedModels = sortModelIdsBySortValue(preview.models, sortValueMap);
   // 创建新组合时重名必须拒绝，绝不覆盖。
   if (body.mode === "create") {
     if (preview.nameError) return NextResponse.json({ error: preview.nameError, preview }, { status: 409 });
     // 创建带标记的新组合，默认使用 fallback 策略。
-    const combo = await createCombo({ name: preview.name, models: preview.models, strategy: "fallback", disabledModels: [] });
+    const combo = await createCombo({ name: preview.name, models: orderedModels, strategy: "fallback", disabledModels: [] });
     // 用户主动创建的配置不属于自动优化动作，不写入优化器撤销队列。
     // 刷新组合调度状态。
     resetComboRotation(combo.name);
@@ -131,10 +140,10 @@ export async function POST(request) {
   // 已在写入前验证目标存在和用户确认标记。
   const target = updateTarget;
   // 覆盖模式用预览成员完整替换目标成员；默认模式保留目标原有但未入选的成员。
-  const generatedSet = new Set(preview.models);
+  const generatedSet = new Set(orderedModels);
   const mergedModels = body.overwrite === true
-    ? [...preview.models]
-    : [...preview.models, ...target.models.filter((model) => !generatedSet.has(model))];
+    ? [...orderedModels]
+    : [...orderedModels, ...target.models.filter((model) => !generatedSet.has(model))];
   // 覆盖会删除未被重新选入的旧成员，必须要求客户端显式确认。
   if (body.overwrite === true && body.confirmUpdate !== true) {
     return NextResponse.json({ error: "覆盖组合成员必须确认更新" }, { status: 400 });

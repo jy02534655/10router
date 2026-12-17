@@ -930,6 +930,83 @@ describe("optimizer panel", () => {
     expect(container.textContent).not.toContain("已选 2");
   });
 
+  it("可达性探针的供应商标题支持三态全选，并显示已选 n/m", async () => {
+    const data = baseData();
+    data.models = [
+      { id: "p/a", provider: "p" },
+      { id: "p/b", provider: "p" },
+      { id: "p/off", provider: "p", disabled: true },
+      { id: "q/c", provider: "q" },
+    ];
+    await renderPanel(data);
+    await openTab("模型工具");
+    const pGroup = container.querySelector('[data-provider-group="p"]');
+    const qGroup = container.querySelector('[data-provider-group="q"]');
+    const headerBox = pGroup.querySelector('input[data-provider-select="p"]');
+    const qHeaderBox = qGroup.querySelector('input[data-provider-select="q"]');
+    // 初始未选；计数和全选只统计可选的启用模型，禁用模型不参与。
+    expect(headerBox.checked).toBe(false);
+    expect(headerBox.indeterminate).toBe(false);
+    expect(pGroup.firstElementChild.textContent).toContain("已选 0/2");
+    await act(async () => headerBox.click());
+    // 全选只作用于 p 组，q 组保持未选。
+    expect(headerBox.checked).toBe(true);
+    expect([...pGroup.querySelectorAll("label input[type=checkbox]")].every((input) => input.checked)).toBe(true);
+    expect(qHeaderBox.checked).toBe(false);
+    expect(pGroup.firstElementChild.textContent).toContain("已选 2/2");
+    // 取消其中一个模型后分组头显示半选。
+    await act(async () => pGroup.querySelector('label[title="p/b"] input[type=checkbox]').click());
+    expect(headerBox.checked).toBe(false);
+    expect(headerBox.indeterminate).toBe(true);
+    expect(pGroup.firstElementChild.textContent).toContain("已选 1/2");
+    // 再次点击补满该组。
+    await act(async () => headerBox.click());
+    expect(headerBox.checked).toBe(true);
+    expect(headerBox.indeterminate).toBe(false);
+    expect(pGroup.firstElementChild.textContent).toContain("已选 2/2");
+  });
+
+  it("候选排序值输入框默认显示评估分或 60，手改后预览与创建按该值降序", async () => {
+    const data = baseData();
+    data.settings.comboNames = ["main"];
+    data.combos = [{ id: "c1", name: "main", models: ["p/a", "p/b"] }];
+    const preview = {
+      name: "optimizer-main",
+      models: ["p/a", "p/b"],
+      reasons: [
+        { model: "p/a", provider: "p", leafName: "a", score: 85, selected: true, selectionReason: "供应商代表" },
+        { model: "p/b", provider: "p", leafName: "b", score: null, selected: true, selectionReason: "额外备用" },
+      ],
+    };
+    await renderPanel(data);
+    // renderPanel 会先重置 fetch 实现，必须在其后覆盖，才能让生成预览拿到上面的响应。
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === "POST" && JSON.parse(options.body).mode === "create") return jsonResponse({ combo: { id: "c1", name: "optimizer-main" } });
+      if (options.method === "POST") return jsonResponse({ preview });
+      return jsonResponse(data);
+    });
+    await openTab("模型工具");
+    await act(async () => buttonByText("高级档（80+）").click());
+    await waitFor(() => Boolean(container.querySelector("[data-preview-list]")));
+    const list = container.querySelector("[data-preview-list]");
+    const sortInputs = () => [...list.querySelectorAll('input[aria-label="排序值"]')];
+    const visibleOrder = () => sortInputs().map((input) => input.closest(".rounded-lg").querySelector("span[title]")?.getAttribute("title"));
+    // 输入框显示排序值（= 100 - 能力分，小=优先）：p/a(85分)→15，p/b(无分默认60分)→40。
+    expect(sortInputs().map((input) => input.value)).toEqual(["15", "40"]);
+    // 默认 asc 方向：小的排前 → 15(p/a) < 40(p/b) → p/a 在前。
+    expect(visibleOrder()).toEqual(["p/a", "p/b"]);
+    // 手动把 p/b 排序值改小到 5（比 p/a 的 15 还小 → 排到最前）。
+    await setInputValue(sortInputs()[1], "5");
+    expect(visibleOrder()).toEqual(["p/b", "p/a"]);
+    // 创建请求沿用同一份排序值和顺序。
+    await act(async () => buttonByText("创建为新组合").click());
+    await waitFor(() => fetchMock.mock.calls.some(([, options]) => options.method === "POST" && JSON.parse(options.body).mode === "create"));
+    const create = fetchMock.mock.calls.find(([, options]) => options.method === "POST" && JSON.parse(options.body).mode === "create");
+    const body = JSON.parse(create[1].body);
+    expect(body.selectedModels).toEqual(["p/b", "p/a"]);
+    expect(body.sortValues).toMatchObject({ "p/a": 15, "p/b": 5 });
+  });
+
   it("供应商全选遵循每供应商上限并显示已选 N/上限", async () => {
     const data = baseData();
     data.models = [
