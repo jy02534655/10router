@@ -421,20 +421,25 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   const showTeleagentCheckin = connection.provider === "teleagent" && !connection.external;
 
   // 只读概览（签到状态 + 积分余额），不触发领取。
-  const refreshTeleagentOverview = async () => {
+  const loadTeleagentOverview = async () => {
     try {
       const response = await fetch(`/api/usage/${connection.id}/teleagent-checkin`);
       const result = await response.json().catch(() => ({}));
-      if (response.ok && result.status === "ok") setTeleagentOverview(result);
-      else setTeleagentOverview(null);
+      return response.ok && result.status === "ok" ? result : null;
     } catch {
-      setTeleagentOverview(null);
+      return null;
     }
   };
 
   useEffect(() => {
-    if (!showTeleagentCheckin) return;
-    refreshTeleagentOverview();
+    if (!showTeleagentCheckin) return undefined;
+    let alive = true;
+    loadTeleagentOverview().then((result) => {
+      if (alive) setTeleagentOverview(result);
+    });
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection.id, showTeleagentCheckin]);
 
@@ -448,7 +453,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
         throw new Error(result.error || result.message || "签到失败，请稍后重试");
       }
       setTeleagentCheckinResult(result);
-      refreshTeleagentOverview();
+      loadTeleagentOverview().then(setTeleagentOverview);
     } catch (error) {
       setTeleagentCheckinResult({ status: "failed", claimed: false, message: error.message || "签到失败，请稍后重试" });
     } finally {

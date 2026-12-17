@@ -50,6 +50,7 @@ export const TELEAGENT_PROVIDER = {
 export const TELEAI_PROVIDER_MODELS = [
   { id: "Xing4.1-Preview", name: "Xing 4.1 Preview" },
   { id: "Xing4.0-29B-A4B", name: "Xing 4.0 29B A4B" },
+  { id: "Xing4.0-29B-Intent", name: "Xing 4.0 29B Intent" },
   { id: "TeleChat3-438B-A24B", name: "TeleChat3 438B A24B" },
 ];
 
