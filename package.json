@@ -7,8 +7,8 @@
     "node": ">=20.18.1"
   },
   "scripts": {
-    "dev": "next dev --port 20127",
-    "dev:webpack": "next dev --webpack --port 20127",
+    "dev": "next dev --port 20128",
+    "dev:webpack": "next dev --webpack --port 20128",
     "build": "node --max-old-space-size=24576 node_modules/next/dist/bin/next build --webpack",
     "prebuild:fpk": "node scripts/sync-manifest-version.mjs",
     "postbuild": "node scripts/copy-standalone-assets.mjs",
@@ -21,7 +21,8 @@
     "cli:pack": "npm --prefix cli run pack:cli",
     "cli:publish": "npm --prefix cli run publish:cli",
     "test-version": "node scripts/test-build-version.mjs",
-    "audit:release-notes": "node scripts/audit-release-notes.mjs"
+    "audit:release-notes": "node scripts/audit-release-notes.mjs",
+    "check:open-sse": "node scripts/check-open-sse-boundary.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

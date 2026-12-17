@@ -1324,5 +1324,15 @@
   "CreditDaddy": "CreditDaddy",
   "About CreditDaddy": "關於 CreditDaddy",
   "CreditDaddy is a companion app for AI coding accounts: multi-account management and daily credit claiming.": "CreditDaddy 是 AI 程式帳號的配套應用：多帳號管理與每日積分領取。",
-  "Open CreditDaddy": "開啟 CreditDaddy"
+  "Open CreditDaddy": "開啟 CreditDaddy",
+  "Active model families today": "活躍模型家族（今日）",
+  "About": "預計實測",
+  "Video": "影片",
+  "Combo": "組合",
+  "Generated": "已產生",
+  "Healthy": "正常",
+  "Just now": "剛剛",
+  "Select all": "全選",
+  "Unknown action": "未知動作",
+  "Combo name already exists": "Combo name already exists"
 }

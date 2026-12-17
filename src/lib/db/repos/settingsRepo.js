@@ -4,8 +4,327 @@ import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
 
+// 全冷却兜底口径：fail-open（true）——全部候选都在冷却时仍按原顺序请求上游。
+// 运行时（optimizerRuntime / auth）必须显式传这个值；open-sse 的
+// DEFAULT_MODEL_RATE_LIMIT_POLICY 常量目前仍是 false，依赖引擎兜底会让全冷却
+// 变成静默快速失败。彻底消除这个分叉需要一次 open-sse 白名单内改动。
+export const ALL_COOLING_FALLBACK_DEFAULT = true;
+
+// 自动优化器的安全默认配置；具体含义见 docs/plans/OPT-001-auto-optimizer/configs.md。
+export const DEFAULT_AUTO_OPTIMIZER = {
+  enabled: false,
+  routerModel: "",
+  comboNames: [],
+  applyToCombos: true,
+  applyToAdapters: true,
+  autoDisable: true,
+  autoReorder: true,
+  // 用户可编辑的确定性请求前规则；AI 建议只有经用户采纳或自动执行后才进入这里的运行时动作。
+  rules: [],
+  // 后台定时分析默认 6 小时一次；关闭后仅在手动点击时分析，降低 token 消耗。
+  analysisIntervalMinutes: 360,
+  analysisScheduleEnabled: true,
+  minAnalysisIntervalSeconds: 60,
+  logWindowLines: 5000,
+  autoPauseSeconds: 300,
+  minPauseSeconds: 60,
+  maxPauseSeconds: 21600,
+  failureStreakBeforePause: 2,
+  // 实时 429 冷却：按供应商记录间隔与恢复时间，冷却期内跳过其所有模型。
+  rateLimitCooldownEnabled: true,
+  rateLimitRespectRetryAfter: true,
+  rateLimitBaseSeconds: 60,
+  rateLimitMaxSeconds: 86400,
+  rateLimitBackoffMultiplier: 2,
+  // 全冷却时的语义：默认恢复原候选照常请求（fail-open），显式设为 false 才返回 429 且零上游调用。
+  rateLimitAllowAllCoolingFallback: ALL_COOLING_FALLBACK_DEFAULT,
+  probeBatchSize: 3,
+  probeMaxModelsPerRun: 12,
+  probeTimeoutMs: 90000,
+  probeStopAfterRateLimits: 2,
+  // 全部探测的并发与失败重试；单个探测仍按模型串行执行能力项。
+  probeConcurrency: 2,
+  probeRetries: 1,
+  // 全部探测每批之间的间隔，降低连续撞击同一供应商触发 429 的概率。
+  probeBatchDelayMs: 300,
+  // 用户手动编辑的模型评分：{ "provider/model": { composite, vision, audio } }，缺省时走评估记录或默认评分表。
+  modelScores: {},
+  // 被屏蔽的供应商列表：这些供应商不参与适配器默认模型和按分数生成组合。
+  shieldedProviders: [],
+  // 组合生成标准：只按档位（快速/高级/自动）过滤；供应商上限包含代表，总数是硬上限。
+  comboMaxModelsPerProvider: 2,
+  comboMaxTotalModels: 16,
+  historyLimit: 2000,
+  summaryRetention: 50,
+};
+
+// 将数值限制在安全区间，防止旧配置或非法 API 输入造成大批量请求。
+function normalizeBoundedNumber(value, fallback, min, max, integer = true) {
+  // 非数字和空值统一回退到默认值。
+  const numeric = Number(value);
+  // 无法转换为有限数字时使用默认值。
+  if (!Number.isFinite(numeric)) return fallback;
+  // 整数配置按四舍五入收敛。
+  const rounded = integer ? Math.round(numeric) : numeric;
+  // 最终结果夹取到允许区间。
+  return Math.min(max, Math.max(min, rounded));
+}
+
+// 规范化手动模型评分：键为完整模型 ID，只保留综合、图片、音频三个 0～100 数值字段。
+function normalizeModelScores(raw) {
+  // 非对象输入视为没有手动评分。
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  // 保存规范化结果。
+  const result = {};
+  // 最多保留 500 个模型，避免设置无限膨胀。
+  for (const [model, values] of Object.entries(raw).slice(0, 500)) {
+    // 模型 ID 去除首尾空白并限制长度。
+    const modelId = typeof model === "string" ? model.trim().slice(0, 200) : "";
+    // 空键或非法值直接跳过。
+    if (!modelId || !values || typeof values !== "object" || Array.isArray(values)) continue;
+    // 只保留三类合法评分。
+    const entry = {};
+    for (const key of ["composite", "vision", "audio"]) {
+      const value = Number(values[key]);
+      // 缺省或非法数值不写入，回退到评估记录/默认评分表。
+      if (!Number.isFinite(value)) continue;
+      entry[key] = Math.max(0, Math.min(100, Math.round(value)));
+    }
+    // 至少有一个字段才保存。
+    if (Object.keys(entry).length) result[modelId] = entry;
+  }
+  return result;
+}
+
+// 规范化单条可配置策略，只允许声明式字段，杜绝 AI 或 API 注入可执行代码。
+export function normalizeOptimizerRule(raw, index = 0) {
+  // 非对象规则直接丢弃。
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  // 规则 ID 只保留安全字符；缺失时由调用方生成稳定的临时 ID。
+  const id = typeof raw.id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(raw.id) ? raw.id : `rule_${index + 1}`;
+  // 旧版 rateLimit 是二值完全排除且没有时长字段；迁移为独立动作 excludeAll，保留用户原意。
+  const isLegacyFullExclusion = raw.action === "rateLimit" && raw.cooldownSeconds === undefined && raw.cooldownStartedAt === undefined;
+  // 调整类型：优先、降权、首选排除、仅观察、按时长限流和完全排除。
+  const action = isLegacyFullExclusion
+    ? "excludeAll"
+    : (["prefer", "avoid", "exclude", "observe", "rateLimit", "excludeAll"].includes(raw.action) ? raw.action : "avoid");
+  // provider 是规则唯一的目标维度；不再从旧 models[0] 或具体模型 ID 反推。
+  const provider = typeof raw.provider === "string" ? raw.provider.trim().toLowerCase() : "";
+  const capabilities = Array.isArray(raw.capabilities) ? [...new Set(raw.capabilities.filter((item) => typeof item === "string").map((item) => item.trim().toLowerCase()).filter(Boolean).slice(0, 20))] : [];
+  // 权重是 0～100 的调整强度，优先/降权方向由 action 决定。
+  const weight = normalizeBoundedNumber(raw.weight, 20, 0, 100);
+  // 优先级决定规则匹配顺序，范围 0～1000，越大越先应用。
+  const priority = normalizeBoundedNumber(raw.priority, 100, 0, 1000);
+  // 规则创建时间同时作为限流窗口的默认起点，保证窗口到期后自动恢复。
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString();
+  // 限流动作的窗口时长（秒）：0 表示跟随供应商实时限流信号自动计算（Retry-After / 退避），正数为手动时长。
+  const cooldownSeconds = action === "rateLimit" ? normalizeBoundedNumber(raw.cooldownSeconds, 0, 0, 2592000) : 0;
+  // 手动窗口从配置的起点或规则创建时间开始；自动模式的窗口由运行时按最近一次限流信号注入。
+  const cooldownStartedAt = action === "rateLimit"
+    ? (typeof raw.cooldownStartedAt === "string" && raw.cooldownStartedAt ? raw.cooldownStartedAt : createdAt)
+    : null;
+  // 规则依据使用固定结构，只保留摘要、方法、聚合计数和时间窗口。
+  let evidence = null;
+  if (raw.evidence && typeof raw.evidence === "object" && !Array.isArray(raw.evidence)) {
+    // 普通文本限制长度，避免规则配置无限膨胀。
+    const summary = typeof raw.evidence.summary === "string" ? raw.evidence.summary.trim().slice(0, 800) : "";
+    const method = typeof raw.evidence.method === "string" ? raw.evidence.method.trim().slice(0, 800) : "";
+    // 聚合计数只接受有限非负整数。
+    const readCount = (value) => {
+      const number = Number(value);
+      return Number.isFinite(number) ? Math.max(0, Math.round(number)) : 0;
+    };
+    // 指标使用固定白名单，拒绝原始日志和任意嵌套字段。
+    const readMetrics = (value) => {
+      const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+      return Object.fromEntries([
+        "totalSignals", "recentSignals", "rateLimits", "queues", "quotas", "serverErrors", "transportErrors", "authErrors", "unknownEvents",
+      ].map((key) => [key, readCount(source[key])]));
+    };
+    // 构造可持久化的安全依据。
+    evidence = {
+      summary,
+      method,
+      metrics: readMetrics(raw.evidence.metrics),
+      recent: readMetrics(raw.evidence.recent),
+      lastSeen: typeof raw.evidence.lastSeen === "string" ? raw.evidence.lastSeen.slice(0, 80) : null,
+      lastSignalAt: typeof raw.evidence.lastSignalAt === "string" ? raw.evidence.lastSignalAt.slice(0, 80) : null,
+      maxRetryAfterSeconds: readCount(raw.evidence.maxRetryAfterSeconds),
+      windowDays: readCount(raw.evidence.windowDays),
+      from: typeof raw.evidence.from === "string" ? raw.evidence.from.slice(0, 20) : null,
+      to: typeof raw.evidence.to === "string" ? raw.evidence.to.slice(0, 20) : null,
+      generatedAt: typeof raw.evidence.generatedAt === "string" ? raw.evidence.generatedAt.slice(0, 80) : null,
+    };
+  }
+  // 返回完整声明式规则。
+  return {
+    id,
+    name: typeof raw.name === "string" ? raw.name.trim().slice(0, 80) : "未命名策略",
+    enabled: raw.enabled !== false,
+    action,
+    provider,
+    capabilities,
+    weight,
+    priority,
+    // 限流窗口字段只对 rateLimit 生效，其余动作统一保存为 0/null，避免旧界面出现无意义时长。
+    cooldownSeconds,
+    cooldownStartedAt,
+    source: ["manual", "ai", "rule", "history"].includes(raw.source) ? raw.source : "manual",
+    reason: typeof raw.reason === "string" ? raw.reason.trim().slice(0, 500) : "",
+    evidence,
+    createdAt,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+// 同一供应商只保留一条聚合策略：按 provider + action + capabilities 合并历史多模型规则。
+// 老数据里一个模型一条规则（例如 cbcn 有 7 条），保存/刷新/重启后都必须保持供应商级。
+export function mergeProviderRules(rules = []) {
+  // 没有 provider 的手动规则无法确定目标，保持原样不合并。
+  const manualRules = [];
+  // 按供应商与动作键聚合。
+  const grouped = new Map();
+  for (const rule of Array.isArray(rules) ? rules : []) {
+    // 非对象项直接跳过，交由后续规范化过滤。
+    if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+      manualRules.push(rule);
+      continue;
+    }
+    // 读取显式 provider；空值表示尚未指定目标的手动草稿。
+    const provider = typeof rule.provider === "string" ? rule.provider.trim().toLowerCase() : "";
+    if (!provider) {
+      manualRules.push(rule);
+      continue;
+    }
+    // 能力集合排序后形成稳定键，避免顺序不同导致无法合并。
+    const capabilities = [...new Set((Array.isArray(rule.capabilities) ? rule.capabilities : [])
+      .filter((item) => typeof item === "string" && item.trim())
+      .map((item) => item.trim().toLowerCase()))].sort();
+    const key = `${provider}|${rule.action || "avoid"}|${capabilities.join(",")}`;
+    // 首次出现的规则作为合并基准。
+    const current = grouped.get(key);
+    if (!current) {
+      grouped.set(key, { ...rule, provider });
+      continue;
+    }
+    // 合并证据指标，保留命中最多的数值，避免历史证据被丢弃。
+    const mergeMetrics = (left, right) => {
+      const result = { ...(left || {}) };
+      for (const [metric, value] of Object.entries(right || {})) {
+        const numeric = Number(value);
+        result[metric] = Number.isFinite(numeric) ? Math.max(Number(result[metric]) || 0, numeric) : (result[metric] ?? value);
+      }
+      return result;
+    };
+    const evidence = current.evidence || rule.evidence
+      ? {
+        ...(current.evidence || rule.evidence),
+        metrics: mergeMetrics(current.evidence?.metrics, rule.evidence?.metrics),
+        recent: mergeMetrics(current.evidence?.recent, rule.evidence?.recent),
+        summary: current.evidence?.summary || rule.evidence?.summary || "",
+        method: current.evidence?.method || rule.evidence?.method || "",
+        lastSeen: [current.evidence?.lastSeen, rule.evidence?.lastSeen].filter(Boolean).sort().at(-1) || null,
+        lastSignalAt: [current.evidence?.lastSignalAt, rule.evidence?.lastSignalAt].filter(Boolean).sort().at(-1) || null,
+        generatedAt: [current.evidence?.generatedAt, rule.evidence?.generatedAt].filter(Boolean).sort().at(-1) || null,
+      }
+      : null;
+    // 合并后保留更保守的强度、更高优先级和任一启用状态。
+    grouped.set(key, {
+      ...current,
+      enabled: current.enabled !== false || rule.enabled !== false,
+      weight: Math.max(Number(current.weight) || 0, Number(rule.weight) || 0),
+      priority: Math.max(Number(current.priority) || 0, Number(rule.priority) || 0),
+      source: current.source === "manual" || rule.source === "manual" ? "manual" : (current.source || rule.source),
+      reason: (current.reason || "").length >= (rule.reason || "").length ? current.reason : rule.reason,
+      evidence,
+    });
+  }
+  // 供应商级规则按 provider 排序，保证重启后列表顺序稳定。
+  const merged = [...grouped.values()].sort((left, right) => String(left.provider).localeCompare(String(right.provider)));
+  // 手动草稿排在其后，保持用户添加顺序。
+  return [...merged, ...manualRules];
+}
+
+// 合并并校验自动优化器配置，保证部分更新不会覆盖其他默认项。
+export function normalizeAutoOptimizer(raw) {
+  // 非对象输入按空配置处理。
+  const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  // 以默认配置为底，逐项覆盖可识别字段。
+  const normalized = { ...DEFAULT_AUTO_OPTIMIZER };
+  // 布尔开关只接受严格 true，避免字符串 "false" 被误判为开启。
+  for (const key of ["enabled", "applyToCombos", "applyToAdapters", "autoDisable", "autoReorder", "rateLimitCooldownEnabled", "rateLimitRespectRetryAfter", "rateLimitAllowAllCoolingFallback", "analysisScheduleEnabled"]) {
+    // 仅当输入明确为布尔值时覆盖。
+    if (typeof input[key] === "boolean") normalized[key] = input[key];
+  }
+  // 决策模型保存去除首尾空白的字符串。
+  if (typeof input.routerModel === "string") normalized.routerModel = input.routerModel.trim();
+  // 授权组合只保留非空且去重的字符串。
+  if (Array.isArray(input.comboNames)) normalized.comboNames = [...new Set(input.comboNames.filter((name) => typeof name === "string" && name.trim()).map((name) => name.trim()))];
+  // 规则数组整体替换，单条非法项被过滤；同一供应商的重复策略合并为一条。
+  if (Array.isArray(input.rules)) {
+    const normalizedRules = input.rules.map(normalizeOptimizerRule).filter(Boolean);
+    normalized.rules = mergeProviderRules(normalizedRules).slice(0, 100);
+  }
+  // 分析周期限制为 15 分钟到 7 天，避免过低间隔持续调用分析模型。
+  normalized.analysisIntervalMinutes = normalizeBoundedNumber(input.analysisIntervalMinutes, normalized.analysisIntervalMinutes, 15, 10080);
+  // 最小手动间隔限制为 0 到 1 小时。
+  normalized.minAnalysisIntervalSeconds = normalizeBoundedNumber(input.minAnalysisIntervalSeconds, normalized.minAnalysisIntervalSeconds, 0, 3600);
+  // 日志读取行数限制为 100 到 20000。
+  normalized.logWindowLines = normalizeBoundedNumber(input.logWindowLines, normalized.logWindowLines, 100, 20000);
+  // 默认暂停时长限制为 30 秒到 6 小时。
+  normalized.autoPauseSeconds = normalizeBoundedNumber(input.autoPauseSeconds, normalized.autoPauseSeconds, 30, 21600);
+  // 最小暂停时长限制为 10 秒到 6 小时。
+  normalized.minPauseSeconds = normalizeBoundedNumber(input.minPauseSeconds, normalized.minPauseSeconds, 10, 21600);
+  // 最大暂停时长限制为 1 分钟到 30 天。
+  normalized.maxPauseSeconds = normalizeBoundedNumber(input.maxPauseSeconds, normalized.maxPauseSeconds, 60, 2592000);
+  // 确保最大暂停不小于最小暂停。
+  normalized.maxPauseSeconds = Math.max(normalized.maxPauseSeconds, normalized.minPauseSeconds);
+  // 默认暂停也必须落在最小和最大之间。
+  normalized.autoPauseSeconds = Math.min(normalized.maxPauseSeconds, Math.max(normalized.minPauseSeconds, normalized.autoPauseSeconds));
+  // 连续失败阈值限制为 1 到 20 次。
+  normalized.failureStreakBeforePause = normalizeBoundedNumber(input.failureStreakBeforePause, normalized.failureStreakBeforePause, 1, 20);
+  // 限流基础冷却限制为 1 秒到 1 小时。
+  normalized.rateLimitBaseSeconds = normalizeBoundedNumber(input.rateLimitBaseSeconds, normalized.rateLimitBaseSeconds, 1, 3600);
+  // 最大冷却限制为 1 秒到 30 天，并保证不小于基础冷却。
+  normalized.rateLimitMaxSeconds = normalizeBoundedNumber(input.rateLimitMaxSeconds, normalized.rateLimitMaxSeconds, 1, 2592000);
+  normalized.rateLimitMaxSeconds = Math.max(normalized.rateLimitMaxSeconds, normalized.rateLimitBaseSeconds);
+  // 退避倍数限制为 1 到 4，避免连续限流后时间失控。
+  normalized.rateLimitBackoffMultiplier = normalizeBoundedNumber(input.rateLimitBackoffMultiplier, normalized.rateLimitBackoffMultiplier, 1, 4);
+  // 每批探针限制为 1 到 5 个模型。
+  normalized.probeBatchSize = normalizeBoundedNumber(input.probeBatchSize, normalized.probeBatchSize, 1, 5);
+  // 单次评估限制为 1 到 50 个模型。
+  normalized.probeMaxModelsPerRun = normalizeBoundedNumber(input.probeMaxModelsPerRun, normalized.probeMaxModelsPerRun, 1, 50);
+  // 探针超时限制为 5 秒到 5 分钟。
+  normalized.probeTimeoutMs = normalizeBoundedNumber(input.probeTimeoutMs, normalized.probeTimeoutMs, 5000, 300000);
+  // 连续限流停止阈值限制为 1 到 10 次。
+  normalized.probeStopAfterRateLimits = normalizeBoundedNumber(input.probeStopAfterRateLimits, normalized.probeStopAfterRateLimits, 1, 10);
+  // 并发探测限制为 1 到 4，避免同时撞击过多供应商。
+  normalized.probeConcurrency = normalizeBoundedNumber(input.probeConcurrency, normalized.probeConcurrency, 1, 4);
+  // 瞬时失败重试次数限制为 0 到 3。
+  normalized.probeRetries = normalizeBoundedNumber(input.probeRetries, normalized.probeRetries, 0, 3);
+  // 批次间隔限制为 0 到 5 秒。
+  normalized.probeBatchDelayMs = normalizeBoundedNumber(input.probeBatchDelayMs, normalized.probeBatchDelayMs, 0, 5000);
+  // 手动评分只保留合法模型键和 0～100 的数值，最多 500 个模型。
+  normalized.modelScores = normalizeModelScores(input.modelScores);
+  // 屏蔽供应商只保留非空且去重的字符串。
+  if (Array.isArray(input.shieldedProviders)) {
+    normalized.shieldedProviders = [...new Set(input.shieldedProviders.filter((provider) => typeof provider === "string" && provider.trim()).map((provider) => provider.trim().toLowerCase()))];
+  }
+  // 每个供应商最多入选模型数限制为 1 到 8。
+  normalized.comboMaxModelsPerProvider = normalizeBoundedNumber(input.comboMaxModelsPerProvider, normalized.comboMaxModelsPerProvider, 1, 8);
+  // 组合总模型数硬上限限制为 1 到 100。
+  normalized.comboMaxTotalModels = normalizeBoundedNumber(input.comboMaxTotalModels, normalized.comboMaxTotalModels, 1, 100);
+  // 历史统计条数限制为 100 到 10000。
+  normalized.historyLimit = normalizeBoundedNumber(input.historyLimit, normalized.historyLimit, 100, 10000);
+  // 摘要保留数限制为 10 到 500。
+  normalized.summaryRetention = normalizeBoundedNumber(input.summaryRetention, normalized.summaryRetention, 10, 500);
+  // 返回可安全持久化的完整配置。
+  return normalized;
+}
+
 const DEFAULT_SETTINGS = {
   cloudEnabled: false,
+  autoOptimizer: DEFAULT_AUTO_OPTIMIZER,
   tunnelEnabled: false,
   tunnelUrl: "",
   tunnelProvider: "cloudflare",
@@ -150,6 +469,9 @@ export function mergeWithDefaults(raw) {
       }
     }
   }
+  // 自动优化器是嵌套对象，需要逐字段补齐并校验。
+  merged.autoOptimizer = normalizeAutoOptimizer(merged.autoOptimizer);
+  // 返回兼容旧设置的完整对象。
   return merged;
 }
 
@@ -165,7 +487,18 @@ export async function updateSettings(updates) {
   db.transaction(function () {
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
     const current = row ? parseJson(row.data, {}) : {};
-    next = { ...current, ...updates };
+    // 优化器设置按子字段合并，避免只保存一个开关时丢失其他配置。
+    const optimizerPatch = Object.prototype.hasOwnProperty.call(updates, "autoOptimizer")
+      ? {
+        autoOptimizer: {
+          ...(current.autoOptimizer || {}),
+          ...(updates.autoOptimizer || {}),
+          // 规则数组是完整编辑器状态，提交空数组必须能删除旧规则。
+          ...(Array.isArray(updates.autoOptimizer?.rules) ? { rules: updates.autoOptimizer.rules } : {}),
+        },
+      }
+      : {};
+    next = { ...current, ...updates, ...optimizerPatch };
     db.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
       [stringifyJson(next)],
