@@ -2393,5 +2393,7 @@
   "Healthy": "正常",
   "Unknown action": "未知动作",
   "Combo name already exists": "Combo name already exists",
+  "TeleAgent auto daily check-in": "TeleAgent 每日自动签到",
+  "Automatically check in TeleAgent portal connections daily — checks checkDayTask first, claims only when unclaimed, and re-checks after claiming; expired sessions are refreshed before re-import is requested": "自动为 TeleAgent 门户连接签到：先查 checkDayTask，未签才领取并复查；凭据过期先尝试续期，失败才提示重新导入",
   "Enabled": "已启用"
 }

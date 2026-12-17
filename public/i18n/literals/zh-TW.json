@@ -1334,5 +1334,7 @@
   "Just now": "剛剛",
   "Select all": "全選",
   "Unknown action": "未知動作",
-  "Combo name already exists": "Combo name already exists"
+  "Combo name already exists": "Combo name already exists",
+  "TeleAgent auto daily check-in": "TeleAgent 每日自動簽到",
+  "Automatically check in TeleAgent portal connections daily — checks checkDayTask first, claims only when unclaimed, and re-checks after claiming; expired sessions are refreshed before re-import is requested": "自動為 TeleAgent 入口連線簽到：先查 checkDayTask，未簽才領取並複查；憑證過期先嘗試續期，失敗才提示重新匯入"
 }

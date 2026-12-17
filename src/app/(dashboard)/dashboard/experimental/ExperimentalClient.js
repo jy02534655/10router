@@ -169,6 +169,22 @@ export default function ExperimentalClient() {
               }
             />
 
+            {/* TeleAgent auto daily check-in — portal checkDayTask gate, same
+                routine as the manual button (already → skip, claim → re-check,
+                expired → token-refresh first). Opt-in because the portal
+                credential is a reverse-engineered session. */}
+            <CheckinCard
+              title={translate("TeleAgent auto daily check-in")}
+              desc={translate("Automatically check in TeleAgent portal connections daily — checks checkDayTask first, claims only when unclaimed, and re-checks after claiming; expired sessions are refreshed before re-import is requested")}
+              checked={settings.teleagentCheckin === true}
+              onToggle={() =>
+                patch(
+                  { teleagentCheckin: !(settings.teleagentCheckin === true) },
+                  "Error toggling TeleAgent auto check-in:"
+                )
+              }
+            />
+
             {/* AutoClaw（智谱澳龙）auto daily sign-in — task-center daily_signin
                 (idempotent), on each connection's own region (intl / CN). */}
             <CheckinCard

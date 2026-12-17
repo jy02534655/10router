@@ -186,6 +186,15 @@ async function runHeavyStartup() {
       .catch((e) => console.log("[MeooCheckin] scheduler start failed:", e.message));
   }
 
+  // Auto daily check-in for TeleAgent portal connections (checkDayTask gate +
+  // token refresh). Opt-in: the portal credential is a reverse-engineered
+  // session, so the sweep never runs unless the operator turned it on.
+  if (settings.teleagentCheckin === true) {
+    import("@/sse/services/teleagentCheckin.js")
+      .then(({ startTeleagentCheckin }) => startTeleagentCheckin())
+      .catch((e) => console.log("[TeleagentCheckin] scheduler start failed:", e.message));
+  }
+
   // AutoClaw（智谱澳龙）daily sign-in (task-center daily_signin, intl + CN cards). Opt-in.
   if (settings.autoclawCheckin === true) {
     import("@/sse/services/autoclawCheckin.js")

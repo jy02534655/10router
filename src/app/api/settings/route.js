@@ -248,6 +248,19 @@ export async function PATCH(request) {
       }
     }
 
+    // Auto daily check-in for TeleAgent portal connections (checkDayTask gate)
+    if (Object.prototype.hasOwnProperty.call(body, "teleagentCheckin")) {
+      if (settings.teleagentCheckin === true) {
+        import("@/sse/services/teleagentCheckin.js")
+          .then(({ startTeleagentCheckin }) => startTeleagentCheckin())
+          .catch((error) => console.warn("[TeleagentCheckin] start failed:", error.message));
+      } else {
+        import("@/sse/services/teleagentCheckin.js")
+          .then(({ stopTeleagentCheckin }) => stopTeleagentCheckin())
+          .catch((error) => console.warn("[TeleagentCheckin] stop failed:", error.message));
+      }
+    }
+
     // Auto daily check-in for Lingxi connections (daily_check_in claim)
     if (Object.prototype.hasOwnProperty.call(body, "lingxiCheckin")) {
       if (settings.lingxiCheckin === true) {

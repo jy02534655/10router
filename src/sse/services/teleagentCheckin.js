@@ -17,6 +17,7 @@
 // 幂等：先查后领、领完复查；同一连接并发点击走 in-flight 复用，只打一次 claim。
 
 import crypto from "crypto";
+import * as log from "../utils/logger.js";
 import { proxyAwareFetch } from "../../../open-sse/utils/proxyFetch.js";
 import { resolveConnectionProxyConfig } from "../../lib/network/connectionProxy.js";
 
@@ -329,4 +330,202 @@ export function checkinTeleagentConnection(connection, deps = {}) {
   const task = runCheckin(connection, deps).finally(() => inflight.delete(key));
   inflight.set(key, task);
   return task;
+}
+
+// ---------------------------------------------------------------------------
+// 自动签到调度器（setting key: teleagentCheckin）
+//
+// 与 qoderCheckin / meooCheckin 同构：启动即跑一轮，之后每 ~2h（+10min 抖动）
+// 扫一次；当日已闭环的连接 memoize（settings.teleagentDailyDone），当天不再
+// 触发。签到例程直接复用 checkinTeleagentConnection —— 「先查后领 + 领后复查 +
+// 过期先续期」只有一份实现，手动按钮与调度器不允许分叉。
+// ---------------------------------------------------------------------------
+
+const TICK_MS = 2 * 60 * 60 * 1000;
+const TICK_JITTER_MS = 10 * 60 * 1000;
+
+let schedulerStarted = false;
+let schedulerTimer = null;
+let dailyDoneMap = null;
+
+function isNonServerRuntime() {
+  if (typeof window !== "undefined") return true;
+  const phase = process.env.NEXT_PHASE || "";
+  if (phase === "phase-production-build" || phase === "phase-export" || phase === "phase-static") return true;
+  if (process.env.NEXT_RUNTIME === "edge") return true;
+  return false;
+}
+
+export function msUntilNextTick(nowMs = Date.now(), rand = Math.random) {
+  const jitter = Math.floor(rand() * TICK_JITTER_MS);
+  return Math.max(TICK_MS + jitter, 1000);
+}
+
+async function loadSettingsSafe() {
+  try {
+    const { getSettings } = await import("../../lib/localDb.js");
+    return (await getSettings()) || {};
+  } catch {
+    return {};
+  }
+}
+
+async function getDailyDoneMap() {
+  if (dailyDoneMap) return dailyDoneMap;
+  const settings = await loadSettingsSafe();
+  const raw = settings?.teleagentDailyDone;
+  dailyDoneMap = raw && typeof raw === "object" && !Array.isArray(raw) ? { ...raw } : {};
+  return dailyDoneMap;
+}
+
+function dayKey(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function accountLabel(conn) {
+  return `TeleAgent: ${conn.name || conn.displayName || conn.email || `${String(conn.id || "?").slice(0, 8)}…`}`;
+}
+
+async function persistDailyDoneMap() {
+  if (!dailyDoneMap) return;
+  const today = dayKey();
+  const pruned = {};
+  for (const [id, day] of Object.entries(dailyDoneMap)) {
+    if (day === today) pruned[id] = day;
+  }
+  try {
+    const { updateSettings } = await import("../../lib/localDb.js");
+    await updateSettings({ teleagentDailyDone: pruned });
+    for (const k of Object.keys(dailyDoneMap)) delete dailyDoneMap[k];
+    Object.assign(dailyDoneMap, pruned);
+  } catch (err) {
+    log.warn("TELEAGENT_CHECKIN", `Persist daily-done map failed: ${err?.message ?? String(err)}`);
+  }
+}
+
+/** 参与自动签到的连接：启用的 TeleAgent 连接，且至少导入了门户凭据。 */
+export function isEligibleTeleagentConnection(conn) {
+  if (!conn || conn.isActive === false) return false;
+  if (conn.provider !== "teleagent" || conn.external) return false;
+  const credential = parseTeleagentCredential(conn.apiKey || conn.accessToken);
+  return Boolean(credential.operationToken);
+}
+
+/**
+ * Execute one auto check-in pass across all eligible TeleAgent connections.
+ * Exported for tests; the scheduler calls it via safeTick.
+ */
+export async function runTeleagentCheckinTick({ skipIfCheckedToday = true, doneMap: injectedDone = null, fetch: injectedFetch } = {}) {
+  const { getProviderConnections, updateProviderConnection } = await import("../../lib/localDb.js");
+
+  const done = injectedDone || (await getDailyDoneMap());
+  const conns = (await getProviderConnections({ provider: "teleagent" })) || [];
+  const eligible = conns.filter(isEligibleTeleagentConnection);
+  if (eligible.length === 0) {
+    log.debug("TELEAGENT_CHECKIN", "Tick: no eligible TeleAgent connections");
+    return [];
+  }
+  const today = dayKey();
+  const results = [];
+
+  for (const conn of eligible) {
+    const label = accountLabel(conn);
+    if (skipIfCheckedToday && done[conn.id] === today) {
+      log.debug("TELEAGENT_CHECKIN", `${label}: 今日已闭环，跳过`);
+      continue;
+    }
+    try {
+      const deps = typeof injectedFetch === "function" ? { fetch: injectedFetch } : {};
+      const r = await checkinTeleagentConnection(conn, deps);
+      if (r.refreshedCookie) {
+        try {
+          await updateProviderConnection(conn.id, { apiKey: r.refreshedCookie });
+        } catch (err) {
+          log.warn("TELEAGENT_CHECKIN", `${label}: 续期凭据落库失败：${err?.message ?? String(err)}`);
+        }
+        delete r.refreshedCookie;
+      }
+      results.push({ id: conn.id, label, ...r });
+      if (r.status === "checked-in" || r.status === "already") {
+        done[conn.id] = today;
+        log.info("TELEAGENT_CHECKIN", `${label}：${r.message}`);
+      } else {
+        log.warn("TELEAGENT_CHECKIN", `${label}：${r.message}`);
+      }
+    } catch (err) {
+      log.warn("TELEAGENT_CHECKIN", `${label}：${err?.message ?? String(err)}`);
+      results.push({ id: conn.id, label, status: "failed", claimed: false, points: 0, message: String(err?.message ?? err) });
+    }
+  }
+
+  await persistDailyDoneMap();
+  return results;
+}
+
+async function safeTick(how) {
+  try {
+    const settings = await loadSettingsSafe();
+    if (settings.teleagentCheckin !== true) {
+      log.debug("TELEAGENT_CHECKIN", `Scheduled ${how}: setting off, skipping`);
+      return;
+    }
+    const done = await getDailyDoneMap();
+    await runTeleagentCheckinTick({ skipIfCheckedToday: true, doneMap: done });
+    await persistDailyDoneMap();
+  } catch (err) {
+    log.warn("TELEAGENT_CHECKIN", `定时签到（${how}）失败：${err?.message ?? String(err)}`);
+  }
+}
+
+function clearSchedulerTimer() {
+  if (schedulerTimer) {
+    clearTimeout(schedulerTimer);
+    schedulerTimer = null;
+  }
+}
+
+function scheduleNextTeleagentTick() {
+  if (!schedulerStarted) return 0;
+  const delayMs = msUntilNextTick();
+  clearSchedulerTimer();
+  schedulerTimer = setTimeout(() => {
+    safeTick("tick").finally(() => scheduleNextTeleagentTick());
+  }, delayMs);
+  if (schedulerTimer && typeof schedulerTimer.unref === "function") {
+    schedulerTimer.unref();
+  }
+  log.debug("TELEAGENT_CHECKIN", `下次签到约 ${Math.round(delayMs / 60000)}m 后`);
+  return delayMs;
+}
+
+/**
+ * Start the scheduler. Runs an immediate boot pass then ticks every ~2h.
+ * @returns {boolean} true if started this call
+ */
+export function startTeleagentCheckin() {
+  if (schedulerStarted) return false;
+  if (isNonServerRuntime()) {
+    log.debug("TELEAGENT_CHECKIN", "Skip start outside long-running server runtime");
+    return false;
+  }
+  schedulerStarted = true;
+  safeTick("boot");
+  scheduleNextTeleagentTick();
+  return true;
+}
+
+export function stopTeleagentCheckin() {
+  if (!schedulerStarted) return false;
+  schedulerStarted = false;
+  clearSchedulerTimer();
+  return true;
+}
+
+/** Test hooks: reset in-memory scheduler state. */
+export function _resetTeleagentCheckinState() {
+  schedulerStarted = false;
+  dailyDoneMap = null;
+  clearSchedulerTimer();
 }
