@@ -5,14 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   expire: vi.fn(),
+  decay: vi.fn(),
+  flush: vi.fn(),
   execute: vi.fn(),
   refresh: vi.fn(),
+  pollUnknown: vi.fn(),
 }));
 
 // 模拟设置读取。
 vi.mock("@/lib/db/repos/settingsRepo.js", () => ({ getSettings: mocks.getSettings }));
 // 到期更新不访问数据库。
 vi.mock("@/lib/optimizer/expiryService.js", () => ({ processExpiredOptimizerActions: mocks.expire }));
+// 生命周期衰减与命中刷盘不访问数据库。
+vi.mock("@/lib/optimizer/lifecycleScheduler.js", () => ({ decayRules: mocks.decay, flushRuleHitCounters: mocks.flush }));
 // 分析执行器不执行真实分析；isRunning 固定为 false。
 vi.mock("@/lib/optimizer/analysisRunner.js", () => ({
   executeOptimizerAnalysis: mocks.execute,
@@ -20,6 +25,8 @@ vi.mock("@/lib/optimizer/analysisRunner.js", () => ({
 }));
 // 运行时刷新不访问数据库。
 vi.mock("@/sse/services/optimizerRuntime.js", () => ({ refreshOptimizerRuntime: mocks.refresh }));
+// 未知签名轮询不访问数据库。
+vi.mock("@/lib/optimizer/unknownSignatureWorker.js", () => ({ runUnknownSignaturePoll: mocks.pollUnknown }));
 
 // 导入调度器。
 const scheduler = await import("@/sse/services/optimizerScheduler.js");
@@ -32,8 +39,11 @@ describe("optimizer scheduler", () => {
     global._optimizerSchedulerState.lastAnalysisAt = 0;
     mocks.getSettings.mockResolvedValue({ autoOptimizer: { enabled: true, analysisScheduleEnabled: true, analysisIntervalMinutes: 30 } });
     mocks.expire.mockResolvedValue({ expired: 0 });
+    mocks.decay.mockResolvedValue({ decayed: 0, archived: 0 });
+    mocks.flush.mockResolvedValue({ flushed: 0 });
     mocks.execute.mockResolvedValue({ status: 200 });
     mocks.refresh.mockResolvedValue({});
+    mocks.pollUnknown.mockResolvedValue({ ok: true });
   });
 
   afterEach(() => {
@@ -52,6 +62,8 @@ describe("optimizer scheduler", () => {
     await Promise.resolve();
     expect(mocks.getSettings).toHaveBeenCalled();
     expect(global._optimizerSchedulerState.lastError).toBeNull();
+    // 未知签名轮询随首次 tick 触发一次。
+    expect(mocks.pollUnknown).toHaveBeenCalledTimes(1);
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60000);
     expect(mocks.execute).toHaveBeenCalledTimes(1);
