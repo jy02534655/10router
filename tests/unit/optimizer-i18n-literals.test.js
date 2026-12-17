@@ -98,6 +98,8 @@ const PUBLIC_LITERAL_ALLOWLIST = [
   "Request failed",
   "Select all",
   "Source",
+  "TeleAgent auto daily check-in",
+  "Automatically check in TeleAgent portal connections daily — checks checkDayTask first, claims only when unclaimed, and re-checks after claiming; expired sessions are refreshed before re-import is requested",
   "Unknown",
   "Unknown action",
   "Video",
