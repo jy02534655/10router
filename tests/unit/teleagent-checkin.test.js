@@ -261,3 +261,73 @@ describe("TeleAgent — 签到流程", () => {
     expect(fetchFn.calls.filter((x) => x.url.includes(CLAIM_MARK)).length).toBe(1);
   });
 });
+
+describe("TeleAgent — 概览（签到状态 + 积分余额）", () => {
+  beforeEach(() => {
+    proxyFetchMock.mockReset();
+  });
+
+  it("解析积分余额：兼容 pointsBalance 与 current_points_balance", async () => {
+    const { parsePointsBalance } = await import("../../src/sse/services/teleagentCheckin.js");
+    expect(parsePointsBalance({ data: { pointsBalance: "1234" } }).balance).toBe(1234);
+    expect(parsePointsBalance({ data: { current_points_balance: 88 } }).balance).toBe(88);
+    expect(parsePointsBalance({}).balance).toBe(0);
+  });
+
+  it("概览只读：同时读签到状态与积分，绝不调用 checkTask", async () => {
+    const { fetchTeleagentOverview } = await import("../../src/sse/services/teleagentCheckin.js");
+    const fetchFn = scriptedFetch((url) => {
+      if (url.includes(STATUS_MARK)) return PORTAL({ claimed_today: true });
+      if (url.includes("/points/detail")) return HTTP_JSON({ code: 200, data: { pointsBalance: 520 } });
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const result = await fetchTeleagentOverview(conn({ id: "ta-overview" }), { fetch: fetchFn });
+    expect(result.status).toBe("ok");
+    expect(result.daily.claimedToday).toBe(true);
+    expect(result.balance).toBe(520);
+    expect(fetchFn.calls.some((c) => c.url.includes(CLAIM_MARK))).toBe(false);
+  });
+
+  it("积分接口失败不影响签到状态：balance=null，status 仍 ok", async () => {
+    const { fetchTeleagentOverview } = await import("../../src/sse/services/teleagentCheckin.js");
+    const fetchFn = scriptedFetch((url) => {
+      if (url.includes(STATUS_MARK)) return PORTAL({ claimed_today: false });
+      return HTTP_JSON({ code: 500, msg: "points down" }, 500);
+    });
+
+    const result = await fetchTeleagentOverview(conn({ id: "ta-overview-points-fail" }), { fetch: fetchFn });
+    expect(result.status).toBe("ok");
+    expect(result.balance).toBeNull();
+    expect(result.pointsError).toContain("500");
+  });
+
+  it("凭据过期 → 先续期再用新 token 重读概览，并返回新 Cookie", async () => {
+    const { fetchTeleagentOverview } = await import("../../src/sse/services/teleagentCheckin.js");
+    let refreshed = false;
+    const fetchFn = scriptedFetch((url, init) => {
+      if (url.includes(REFRESH_MARK)) {
+        refreshed = true;
+        return HTTP_JSON({ code: 200, data: { accessToken: "op-token-new" } });
+      }
+      if (!refreshed) return HTTP_JSON({ code: 401, msg: "未登录" }, 401);
+      expect(init.headers["X-Token"]).toBe("op-token-new");
+      if (url.includes(STATUS_MARK)) return PORTAL({ claimed_today: false });
+      return HTTP_JSON({ code: 200, data: { pointsBalance: 42 } });
+    });
+
+    const result = await fetchTeleagentOverview(conn({ id: "ta-overview-refresh" }), { fetch: fetchFn });
+    expect(result.status).toBe("ok");
+    expect(result.balance).toBe(42);
+    expect(result.refreshedCookie).toContain("operationToken=op-token-new");
+  });
+
+  it("未导入凭据 → failed，不发请求", async () => {
+    const { fetchTeleagentOverview } = await import("../../src/sse/services/teleagentCheckin.js");
+    const fetchFn = scriptedFetch(() => PORTAL());
+    const result = await fetchTeleagentOverview(conn({ id: "ta-overview-empty", apiKey: "" }), { fetch: fetchFn });
+    expect(result.status).toBe("failed");
+    expect(result.message).toContain("operationToken");
+    expect(fetchFn.calls).toHaveLength(0);
+  });
+});

@@ -417,7 +417,26 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   // 未签才调 checkTask，领完复查；重复点击由服务端幂等门控 + in-flight 锁兜住。
   const [teleagentCheckingIn, setTeleagentCheckingIn] = useState(false);
   const [teleagentCheckinResult, setTeleagentCheckinResult] = useState(null);
+  const [teleagentOverview, setTeleagentOverview] = useState(null);
   const showTeleagentCheckin = connection.provider === "teleagent" && !connection.external;
+
+  // 只读概览（签到状态 + 积分余额），不触发领取。
+  const refreshTeleagentOverview = async () => {
+    try {
+      const response = await fetch(`/api/usage/${connection.id}/teleagent-checkin`);
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.status === "ok") setTeleagentOverview(result);
+      else setTeleagentOverview(null);
+    } catch {
+      setTeleagentOverview(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!showTeleagentCheckin) return;
+    refreshTeleagentOverview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection.id, showTeleagentCheckin]);
 
   const handleTeleagentCheckin = async () => {
     if (teleagentCheckingIn) return;
@@ -429,12 +448,18 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
         throw new Error(result.error || result.message || "签到失败，请稍后重试");
       }
       setTeleagentCheckinResult(result);
+      refreshTeleagentOverview();
     } catch (error) {
       setTeleagentCheckinResult({ status: "failed", claimed: false, message: error.message || "签到失败，请稍后重试" });
     } finally {
       setTeleagentCheckingIn(false);
     }
   };
+
+  const teleagentTooltip = teleagentCheckinResult?.message
+    || (teleagentOverview?.daily
+      ? `${teleagentOverview.daily.claimedToday ? "今日已签到" : "今日未签到"}${typeof teleagentOverview.balance === "number" ? ` · 积分 ${teleagentOverview.balance}` : ""}`
+      : "TeleAgent 每日签到（门户 checkDayTask 门控，未签才领取并复查）");
 
   const getStatusVariant = () => getConnectionStatusVariant(connection.isActive, effectiveStatus);
 
@@ -811,12 +836,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
             </Tooltip>
           )}
           {showTeleagentCheckin && (
-            <Tooltip
-              text={
-                teleagentCheckinResult?.message ||
-                "TeleAgent 每日签到（门户 checkDayTask 门控，未签才领取并复查）"
-              }
-            >
+            <Tooltip text={teleagentTooltip}>
               <button
                 type="button"
                 onClick={handleTeleagentCheckin}
@@ -827,9 +847,19 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
                 <span className={`material-symbols-outlined text-[18px] ${teleagentCheckingIn ? "animate-spin" : ""}`}>
                   {teleagentCheckingIn ? "progress_activity" : "task_alt"}
                 </span>
-                <span className="text-[10px] leading-tight">每日签到</span>
+                <span className="text-[10px] leading-tight">
+                  {teleagentOverview?.daily?.claimedToday ? "今日已签" : "每日签到"}
+                </span>
               </button>
             </Tooltip>
+          )}
+          {showTeleagentCheckin && typeof teleagentOverview?.balance === "number" && (
+            <span
+              className="inline-flex items-center rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted"
+              title={`TeleAgent 积分余额：${teleagentOverview.balance}`}
+            >
+              积分 {teleagentOverview.balance}
+            </span>
           )}
           {Number(connection.providerSpecificData?.cookieSlot) > 1 && (
             <span

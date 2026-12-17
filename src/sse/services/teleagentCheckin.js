@@ -24,6 +24,7 @@ import { resolveConnectionProxyConfig } from "../../lib/network/connectionProxy.
 export const TELEAGENT_PORTAL_BASE = "https://agent.teleai.com.cn/meter/super-agent/user/portal";
 export const TELEAGENT_STATUS_PATH = "/companyStore/v2/checkDayTask";
 export const TELEAGENT_CLAIM_PATH = "/companyStore/checkTask";
+export const TELEAGENT_POINTS_PATH = "/points/detail";
 export const TELEAGENT_TOKEN_REFRESH_URL = "https://agent.teleai.com.cn/superCowork/sapi/cowork/auth/token-refresh";
 
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -275,6 +276,30 @@ async function attemptCheckin(cred, fetchFn) {
   };
 }
 
+/** 解析 /points/detail：余额字段兼容 pointsBalance / current_points_balance。 */
+export function parsePointsBalance(payload) {
+  const data = payload?.data ?? payload ?? {};
+  return {
+    balance: Number(data.pointsBalance ?? data.points_balance ?? data.current_points_balance ?? 0) || 0,
+  };
+}
+
+export async function fetchTeleagentPoints(cred, deps = {}) {
+  const res = await portalRequest(cred, TELEAGENT_POINTS_PATH, deps);
+  if (!res.ok) return { ...res, points: null };
+  return { ...res, points: parsePointsBalance(res.json) };
+}
+
+async function resolveFetchFn(connection, deps) {
+  if (typeof deps.fetch === "function") return deps.fetch;
+  try {
+    const proxyOptions = await resolveConnectionProxyConfig(connection.providerSpecificData || {});
+    return (url, init) => proxyAwareFetch(url, init, proxyOptions);
+  } catch {
+    return (url, init) => fetch(url, init);
+  }
+}
+
 async function runCheckin(connection, deps) {
   const base = {
     connectionId: connection?.id,
@@ -285,15 +310,7 @@ async function runCheckin(connection, deps) {
     return { ...base, ...failed("未导入 operationToken / Cookie —— 在供应商页的 Cookie Value 中粘贴门户凭据") };
   }
 
-  let fetchFn = deps.fetch;
-  if (typeof fetchFn !== "function") {
-    try {
-      const proxyOptions = await resolveConnectionProxyConfig(connection.providerSpecificData || {});
-      fetchFn = (url, init) => proxyAwareFetch(url, init, proxyOptions);
-    } catch {
-      fetchFn = (url, init) => fetch(url, init);
-    }
-  }
+  const fetchFn = await resolveFetchFn(connection, deps);
 
   let outcome = await attemptCheckin(credential, fetchFn);
   if (!outcome.authExpired) return { ...base, ...outcome, authExpired: undefined };
@@ -330,6 +347,67 @@ export function checkinTeleagentConnection(connection, deps = {}) {
   const task = runCheckin(connection, deps).finally(() => inflight.delete(key));
   inflight.set(key, task);
   return task;
+}
+
+async function readOverview(cred, fetchFn) {
+  const daily = await fetchTeleagentDailyStatus(cred, { fetch: fetchFn });
+  if (!daily.ok) {
+    return { status: "failed", message: `读取签到状态失败：${daily.error}`, daily: null, balance: null, authExpired: daily.authExpired };
+  }
+  // 积分接口失败不拖垮整个概览：签到状态仍可读，只是余额未知。
+  const points = await fetchTeleagentPoints(cred, { fetch: fetchFn });
+  return {
+    status: "ok",
+    daily: daily.status,
+    balance: points.ok ? points.points.balance : null,
+    pointsError: points.ok ? undefined : points.error,
+    authExpired: false,
+  };
+}
+
+/**
+ * 只读概览：当日签到状态 + 积分余额。凭据过期时先续期再重试一次，
+ * 续期成功返回可落库的 refreshedCookie。
+ */
+export async function fetchTeleagentOverview(connection, deps = {}) {
+  const credential = parseTeleagentCredential(connection?.apiKey || connection?.accessToken);
+  if (!credential.operationToken) {
+    return {
+      status: "failed",
+      message: "未导入 operationToken / Cookie —— 在供应商页的 Cookie Value 中粘贴门户凭据",
+      daily: null,
+      balance: null,
+      authExpired: false,
+    };
+  }
+
+  const fetchFn = await resolveFetchFn(connection, deps);
+  let outcome = await readOverview(credential, fetchFn);
+  if (!outcome.authExpired) return outcome;
+
+  const refresh = await refreshTeleagentToken(credential.operationToken, { fetch: fetchFn });
+  if (!refresh.ok) {
+    return {
+      status: "failed",
+      message: "签到凭据已过期，自动续期失败，请重新导入 operationToken / Cookie",
+      daily: null,
+      balance: null,
+      authExpired: true,
+    };
+  }
+
+  const renewed = { ...credential, operationToken: refresh.token };
+  outcome = await readOverview(renewed, fetchFn);
+  if (outcome.authExpired) {
+    return {
+      status: "failed",
+      message: "签到凭据已过期，续期后仍无效，请重新导入 operationToken / Cookie",
+      daily: null,
+      balance: null,
+      authExpired: true,
+    };
+  }
+  return { ...outcome, refreshedCookie: buildCredentialCookieString(renewed) };
 }
 
 // ---------------------------------------------------------------------------
