@@ -16,6 +16,7 @@
 | 提交序列（第二轮） | `78063d84` 风险 1（P0-2×P0-6）→ `603c45b5` 风险 3（P0-7 兜底 + P1-6）→ `f291ede0` 风险 2（scopeKind）→ `acf9c892` P1-1 → `02ed1f69` P1-10 |
 | 提交序列（第三轮确认） | `fc04aa4c` 确认 1（冷却作用域分流）→ `88eb30d9` 确认 2（lastScopeKind）→ `33b26d0e` 确认 3（同窗口不累加）→ `4d7cd187` 第三轮确认文档 |
 | 提交序列（第四轮确认） | `d5949a23` 契约 2 回归测试 → `ed8f95b2` 作用域告警去重 → `66a3ffa8` 文档对账 |
+| 提交序列（第五轮文档） | `09c659d4` §0 第四轮链、§4 双分支计数、§7.8 指向 §8.1 |
 
 P0-4 与 P0-5 经代码核对**不成立**，未产生代码提交；结论与证据见下表。
 
@@ -117,8 +118,8 @@ P0-4 与 P0-5 经代码核对**不成立**，未产生代码提交；结论与�
 | P1-4 `listActiveErrorRules` 不含 decaying | 不成立 | WHERE 为 `status IN ('active','decaying')`（`ruleRepository.js:468`）；衰减后仍返回，见 `optimizer-rule-repository.test.js:221-227` | — |
 | P1-5 model ID 数据契约缺失 | 部分确认 | 代码实际统一为 `"provider/model"` 字符串：`splitCandidateModel`（`optimizerRuntime.js:208-215`）、`candidateModelPart`（`errorSignature.js:246-255`）；`candidates` 是字符串数组。缺的是文档契约，不是代码不一致 | 文档待办 |
 | P1-6 模型边界负字符集不含 `/` | 确认 → **已修** | 边界负字符集补 `/`，候选 `llama-3` 不再命中 `meta-llama/llama-3` 的子串；完整候选 ID 仍优先命中（`603c45b5`） | 已闭环 |
-| P1-7 同优先级老规则双重偏见 | 确认 | `ruleMatcher.js:112-117`：`hitCount` 降序后 `createdAt` 升序，新规则永远竞争不过老规则 | 待排期 |
-| P1-8 `busyBucket` 沉底过激 | 确认 | `l2Ranking.js:291,311-314`：`busyBucket` 是第一排序键，tier 4 高繁忙会排到 tier 0 正常模型之后 | 待排期 |
+| P1-7 同优先级老规则双重偏见 | 确认 → **已修（P1 分支）** | `ruleMatcher.js:107-119`：来源 > 置信度 > 命中数后，`createdAt` 改为降序，新规则不再竞争不过老规则（`fb30b224`）；回归断言见 `optimizer-rule-engine.test.js` | 已闭环 |
+| P1-8 `busyBucket` 沉底过激 | 确认 | `l2Ranking.js:291,311-314`：`busyBucket` 是第一排序键，tier 4 高繁忙会排到 tier 0 正常模型之后 | 待排期（P1-7 是并列 tie-breaker，影响面局限；P1-8 改跨档位排序语义，需要离线回放数据，不能顺手改） |
 | P1-9 `settings` 可能 undefined | 不成立 | `settingsRepo.getSettings()` 始终经过 `mergeWithDefaults`（`settingsRepo.js:505-524`）补齐 `autoOptimizer`；调度器只传 `getSettings().autoOptimizer`（`optimizerScheduler.js:25`） | — |
 | P1-10 自动分类缺 transport/server_error | 确认 → **已修** | `autoClassifyError` 新增 transport（ECONNRESET/ECONNREFUSED/ETIMEDOUT/socket hang up 等）与 `status >= 500` 的 server_error；模板未覆盖时也会写冷却（`02ed1f69`） | 已闭环 |
 | P1-11 `failedOpen` 未单独处理 | 确认 → **已修（P1 分支）** | `handleRuleEngineOutcome` 的未命中分支增加 `failedOpen` 守卫，不再写未知签名、不再触发实时 AI 解析（见 §8） | 已闭环 |
@@ -168,8 +169,10 @@ npx vitest run --reporter=dot unit/optimizer-*.test.js unit/model-tools-*.test.j
 | 环境 | 文件 | 用例 | 通过 | 失败 |
 |---|---|---|---|---|
 | 基线 `2933d767`（不含新增测试） | 48 | 378 | 370 | 8 |
-| P0 分支（不含 P1 测试） | 58 | 414 | 406 | 8 |
-| P1 分支（含 P1 测试） | 59 | 415 | 407 | 8 |
+| P0 分支（不含 P1 测试） | 56 | 410 | 402 | 8 |
+| P1 分支（含 P1 测试） | 59 | 416 | 408 | 8 |
+
+计数口径：P0 与 P1 相差 3 个文件、6 个用例，全部是 P1 独有测试（decision.source 2 + failed-open 2 + rule-engine-loader 2）；`d5949a23` 模型级恢复回归测试在 P0 上并随 merge 进入 P1，两边计数都已包含它。两分支的 8 个失败均为基线既有红。
 
 失败文件与用例名两边逐项一致（用例名以 §6.5 为准，若测试改名以最新实际名称为准），均为既有基线红，不是本次引入：
 
@@ -327,13 +330,4 @@ npx vitest run --reporter=default unit/optimizer-*.test.js unit/model-tools-*.te
 - 测试覆盖连续 refresh 只报一次、补齐后清除、再次缺失重报。
 
 ### 7.8 P1 迭代
-- 分支：`fix/optimizer-review-p1`（基于本分支）。
-- §8.1 契约 1 `source` 不变式：P0 分支在本节给出摘要，P1 分支详见 §8.1；测试文件只在 P1。
-  - `result.source` 始终有值；
-  - `result.decision` 非空时，`result.source === result.decision.source`；
-  - `result.decision` 为空时，`result.source` 只能是 `none` 或 `failed_open`；
-  - 测试：P1 分支 `tests/unit/optimizer-decision-source.test.js`，rule / auto / none / failed_open 四类各一例并逐条断言上述不变式。
-- §8.2–§8.7（P1-11、P2-14、P1-7、P1-12、P2-12 待办、P1 验证）只在 P1 分支文档，P0 不含这些代码提交。
-- 定向测试计数：P0 分支 58 文件 / 414 用例 / 406 通过 / 8 失败；P1 分支新增 loader 用例后为 59 / 415 / 407 / 8。
-- P2-12 `bodyContains` 子串边界不做顺手修：改词边界会影响中文关键词、模型 ID 与错误码，需单独设计匹配语义，保留待办。
-- 合并顺序：先 `fix/optimizer-review-p0`（确认 1/2/3 + 文档），再 `fix/optimizer-review-p1`（P1-2/P1-11/P2-14 + 文档 §8）。
+- P0 分支不含此节，见 P1 分支文档 §8.1。
