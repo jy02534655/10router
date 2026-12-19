@@ -192,9 +192,11 @@ describe("ruleMatcher", () => {
       { ...base, ruleId: "high-hit", confidence: 0.8, hitCount: 9, createdAt: "2026-03-01T00:00:00Z" },
       { ...base, ruleId: "high-conf", confidence: 0.95, hitCount: 1, createdAt: "2026-03-01T00:00:00Z" },
     ];
-    // 期望顺序：高置信度 > 高命中数 > 创建更晚的（新规则优先，P1-7）。
+    // 期望顺序：高置信度 > 高命中数；`new`/`old` 置信度 0.8、命中数 5 完全并列时新规则优先（P1-7 tie-breaker）。
     const ordered = matchRules(rules, event).map((rule) => rule.ruleId);
     expect(ordered).toEqual(["high-conf", "high-hit", "new", "old"]);
+    // 并列场景单独断言：避免只验证了 createdAt 升序而漏掉“同置信度 + 同命中数”的新规则优先。
+    expect(ordered.indexOf("new")).toBeLessThan(ordered.indexOf("old"));
   });
 
   it("bodyContains 同时匹配原始文本中的数字/时长/UUID 关键词", () => {
