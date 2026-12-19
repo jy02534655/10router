@@ -19,6 +19,8 @@ function loadRuleEngineModule() {
     ruleEngineModulePromise = import("@/lib/optimizer/ruleEngine.js").catch((error) => {
       // 加载失败时清空，允许后续请求重试。
       ruleEngineModulePromise = null;
+      // 失败必须可见：模块加载失败会让错误规则与自动分类整体失效。
+      log.warn("RULE_ENGINE_LOAD_FAILED", "规则引擎模块加载失败，下次错误回调重试", error?.message || String(error));
       throw error;
     });
   }
