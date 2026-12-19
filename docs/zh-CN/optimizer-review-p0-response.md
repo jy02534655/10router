@@ -334,19 +334,23 @@ npx vitest run --reporter=default unit/optimizer-*.test.js unit/model-tools-*.te
 
 ## 8. 第三轮 P1 迭代落地
 
-分支 `fix/optimizer-review-p1`，初始基于 `fix/optimizer-review-p0` 的 `4d7cd187`；第四轮 P0 前进后，通过 merge commit `84a40368` 合入 P0 的 `d5949a23..66a3ffa8`；第五轮 P0 文档补齐后，再次 merge 合入 P0 的 `09c659d4`，均未 force。
+分支 `fix/optimizer-review-p1`，初始基于 `fix/optimizer-review-p0` 的 `4d7cd187`；第四轮 P0 前进后，通过 merge commit `84a40368` 合入 P0 的 `d5949a23..66a3ffa8`；第五轮 P0 文档补齐（`09c659d4`）与第六轮文档补齐（`f4ecd1c2`）分别通过 merge commit `876fdefe`、`80ae24cc` 合入本分支，均未 force。
 
 ### 8.1 P1-2 `decision.source` — `2fc10129`
+
+不变式（契约 1）：
+
+- `result.source` 始终有值；
+- `result.decision` 非空时，`result.source === result.decision.source`；
+- `result.decision` 为空时，`result.source` 只能是 `none` 或 `failed_open`；
+- 测试：`optimizer-decision-source.test.js` 覆盖 rule / auto / none / failed_open，并对四类结果逐条断言上述不变式。
+
+实现说明：
 
 - `decision.source`：`rule`（规则命中）/ `auto`（自动分类兜底）。
 - 结果级 `source`：`none`（两者都未命中）/ `failed_open`（引擎异常）。
 - `matched` 与 `autoClassified` 保留，旧调用方不受影响。
 - `ruleEngine` 的自动分类补判与 `matchedRuleId` 改用 `source === "auto"`。
-- 不变式（契约 1）：
-  - `result.source` 始终有值；
-  - `result.decision` 非空时，`result.source === result.decision.source`；
-  - `result.decision` 为空时，`result.source` 只能是 `none` 或 `failed_open`。
-- 测试：`optimizer-decision-source.test.js` 覆盖 rule / auto / none / failed_open，并对四类结果逐条断言上述不变式。
 
 ### 8.2 P1-11 `failedOpen` 不入未知队列 — `a887c30a`
 
@@ -359,17 +363,17 @@ npx vitest run --reporter=default unit/optimizer-*.test.js unit/model-tools-*.te
 - `match.status` 为单个数字或数字字符串时归一为单元素数组再按数值比较；此前这类条件被静默忽略，规则会匹配所有状态码。
 - 测试：`optimizer-rule-engine.test.js` 新增 `status` 单数字/数字字符串用例。
 
-### 8.4 P1-7 同优先级规则新规则优先 — `fb30b224`
+### 8.4 P1-7 同优先级规则新规则优先 — `fb30b224` / `5daf4847`
 
 - `compareRules` 在置信度、命中数相同后改用 `createdAt` 降序，新规则不再被老规则长期压住。
 - 其余排序键（来源优先级 > 置信度 > 命中数）不变。
-- 测试：`optimizer-rule-engine.test.js` 的同来源排序用例改为高置信度 > 高命中数 > 更新创建。
-- P1-8 `busyBucket` 不做顺手修，单独评估。
+- 测试：`optimizer-rule-engine.test.js` 的同来源排序用例改为高置信度 > 高命中数 > 更新创建，并显式断言“同置信度 + 同命中数”并列时新规则优先。
+- P1-8 `busyBucket` 不做顺手修：P1-7 是并列 tie-breaker，影响面局限；P1-8 改跨档位排序语义，需要离线回放数据，不能顺手改。
 
-### 8.5 P1-12 规则引擎模块预加载 — `3523dd79`
+### 8.5 P1-12 规则引擎模块预加载 — `3523dd79` / `87ab2e10`
 
-- `optimizerRuntime` 模块级缓存 `loadRuleEngineModule()` 的 Promise，`onResult` 复用它；加载失败时清空，允许后续重试。
-- 测试：`optimizer-rule-engine-loader.test.js` 断言两次调用返回同一个 Promise 实例，并解析出 `handleRuleEngineOutcome`。
+- `optimizerRuntime` 模块级缓存 `loadRuleEngineModule()` 的 Promise，`onResult` 复用它；加载失败时清空缓存并输出 `RULE_ENGINE_LOAD_FAILED` 告警，下一次错误回调重试。
+- 测试：`optimizer-rule-engine-loader.test.js` 断言两次调用返回同一个 Promise 实例并解析出 `handleRuleEngineOutcome`；另有一条失败用例断言告警可见、缓存已清空且第二次调用重试成功。
 - 仅测试导出 `_getRuleEngineModulePromise`，业务代码不调用。
 
 ### 8.6 P2-12 保留待办
@@ -378,6 +382,6 @@ npx vitest run --reporter=default unit/optimizer-*.test.js unit/model-tools-*.te
 
 ### 8.7 P1 分支验证
 
-- 定向测试：59 文件 / 415 用例 / 407 通过 / 8 失败；失败用例名与基线逐项一致，见 §6.5。
+- 定向测试：59 文件 / 416 用例 / 408 通过 / 8 失败；失败用例名与基线逐项一致，见 §6.5。
 - `npm run check:open-sse` → PASS：白名单 37，实际差异 13（12 代码 + AGENTS 豁免）；P1 只改 `errorRouter.js`、`ruleMatcher.js`，均在白名单内。
 
