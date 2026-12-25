@@ -1,7 +1,7 @@
 // 验证按分数生成组合的排序值兜底、列头切换、同分稳定和生成顺序。
 // 排序值语义：排序值 = 综合评分（直接用），默认升序（低分在前），无评分模型排最后。
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SORT_VALUE, nextSortState, resolveSortValue, sortCandidateReasons, sortModelIdsBySortValue, withCandidateSortValue, capabilityToSortValue, UNSCORED_SORT_VALUE } from "@/lib/optimizer/comboSort.js";
+import { DEFAULT_SORT_VALUE, nextSortState, resolveSortValue, sortCandidateReasons, sortModelIdsByProviderAndSortValue, sortModelIdsBySortValue, withCandidateSortValue, capabilityToSortValue, UNSCORED_SORT_VALUE } from "@/lib/optimizer/comboSort.js";
 import { generateComboPreview } from "@/lib/optimizer/comboGenerator.js";
 
 // 构造按分数生成组合所需的最小输入。
@@ -131,6 +131,28 @@ describe("sort header toggling", () => {
     expect(sortModelIdsBySortValue(["p/a", "p/b", "p/c"], { "p/b": 90 })).toEqual(["p/b", "p/a", "p/c"]);
     // 三个模型 sortValue 相同时保持传入名单顺序。
     expect(sortModelIdsBySortValue(["p/b", "p/a", "p/c"], { "p/a": 80, "p/b": 80, "p/c": 80 })).toEqual(["p/b", "p/a", "p/c"]);
+  });
+});
+
+describe("provider order with model sort value", () => {
+  it("先按供应商排序值分组，组内按模型排序值升序；未配置供应商按字典序兜底", () => {
+    // q/y(50) < q/x(80)；p/z(70) < p/a(90)。q 的供应商排序值 1 比 p 的 2 小，q 组整体在前。
+    const ordered = sortModelIdsByProviderAndSortValue(
+      ["p/a", "q/x", "p/z", "q/y"],
+      { "p/a": 90, "p/z": 70, "q/x": 80, "q/y": 50 },
+      { p: 2, q: 1 },
+    );
+    expect(ordered).toEqual(["q/y", "q/x", "p/z", "p/a"]);
+  });
+
+  it("未配置的供应商按字典序兜底，无分哨兵排组内最后，同分保持原顺序", () => {
+    // 无 providerOrder：未配置供应商字典序兜底（alpha < zeta）；组内同分保持输入序（b 在 a 前），无分哨兵最后。
+    const ordered = sortModelIdsByProviderAndSortValue(
+      ["zeta/b", "alpha/none", "alpha/b", "alpha/a"],
+      { "zeta/b": 10, "alpha/b": 20, "alpha/a": 20 },
+      {},
+    );
+    expect(ordered).toEqual(["alpha/b", "alpha/a", "alpha/none", "zeta/b"]);
   });
 });
 

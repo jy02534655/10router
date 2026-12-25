@@ -245,6 +245,44 @@ describe("optimizer API contracts", () => {
     expect(mocks.updateCombo.mock.calls[0][1].models).toEqual(["p/a", "p/b"]);
   });
 
+  it("创建和更新优先按供应商排序值分组，组内再按排序值升序落库", async () => {
+    mocks.createCombo.mockImplementation(async (data) => ({ id: "created", ...data }));
+    // 目录需包含 q 供应商模型，否则会被当作不可路由过滤掉；跨供应商用不同 leaf 名避免同名去重。
+    mocks.buildCatalog.mockResolvedValue([
+      { id: "p/a", owned_by: "p", capabilities: { tools: true } },
+      { id: "p/b", owned_by: "p", capabilities: { tools: true } },
+      { id: "q/c", owned_by: "q", capabilities: { tools: true } },
+      { id: "q/d", owned_by: "q", capabilities: { tools: true } },
+    ]);
+    // p 的供应商排序值 2 比 q 的 1 大，q 组整体在前；组内按排序值升序（q/d(60) < q/c(90)）。
+    const created = await generateModule.POST(new Request("http://localhost", {
+      method: "POST",
+      body: JSON.stringify({
+        mode: "create",
+        models: ["p/a", "q/c", "p/b", "q/d"],
+        name: "provider-order",
+        sortValues: { "p/a": 70, "q/c": 90, "p/b": 60, "q/d": 60 },
+        providerOrder: { p: 2, q: 1 },
+      }),
+    }));
+    expect(created.status).toBe(200);
+    expect(mocks.createCombo.mock.calls[0][0].models).toEqual(["q/d", "q/c", "p/b", "p/a"]);
+    // 未传 providerOrder 时回退已保存设置的供应商排序。
+    mocks.createCombo.mockClear();
+    mocks.getSettings.mockResolvedValue({ autoOptimizer: { comboNames: [], autoDisable: false, autoReorder: false, providerOrder: { p: 1, q: 2 } } });
+    const saved = await generateModule.POST(new Request("http://localhost", {
+      method: "POST",
+      body: JSON.stringify({
+        mode: "create",
+        models: ["p/a", "q/c", "p/b", "q/d"],
+        name: "provider-order-saved",
+        sortValues: { "p/a": 70, "q/c": 90, "p/b": 60, "q/d": 60 },
+      }),
+    }));
+    expect(saved.status).toBe(200);
+    expect(mocks.createCombo.mock.calls[0][0].models).toEqual(["p/b", "p/a", "q/d", "q/c"]);
+  });
+
   it("工作台更新可用显式候选覆盖成员，未覆盖时保留原成员并处理版本冲突", async () => {
     // 目标组合包含两个成员，目录中另有一个不属于该组合的模型。
     const target = { id: "c1", name: "main", models: ["p/a", "p/c"], updatedAt: "2026-12-13T00:00:00.000Z" };

@@ -1,6 +1,7 @@
 // 候选排序纯函数：score/provider/model 三列可切换升降序。
 // 排序值 = 综合评分（直接用）；默认按分数升序排前（低分在前），无评分模型排最后。
 // 例如 60 分模型 sortValue=60，90 分模型 sortValue=90 → 60 排前面（ascending）。
+import { splitModelId } from "./modelIdentity.js";
 
 // 展示默认能力分：无评估分模型的兜底展示分；仅用于 UI 展示，不作为排序位置。
 export const DEFAULT_CAPABILITY_SCORE = 60;
@@ -188,6 +189,36 @@ export function sortModelsByProviderAndSortValue(models, providerOrder = {}, mod
   const result = [];
   for (const provider of providers) result.push(...groups.get(provider));
   return result;
+}
+
+// 生成/保存组合的统一顺序：先按供应商排序值分组（providerOrder 小=优先，未配置字典序兜底），
+// 组内再按模型排序值从小到大（小=优先 → 低分在前），无分哨兵自然排最后；同分保持传入顺序。
+// providerOrder：{ providerId: number } 小=优先；未配置的供应商按字典序兜底，保证稳定。
+// sortValues：{ [modelId]: number }，通常由预览行的默认排序值和手动编辑值合并而成。
+export function sortModelIdsByProviderAndSortValue(models, sortValues = {}, providerOrder = {}) {
+  const list = Array.isArray(models) ? models : [];
+  return list
+    .map((model, index) => ({
+      model,
+      index,
+      provider: splitModelId(model).provider,
+      value: resolveSortValue({ model }, sortValues),
+    }))
+    .sort((left, right) => {
+      // 组间：providerOrder 小=优先；未配置字典序兜底。
+      const oa = providerOrder[left.provider];
+      const ob = providerOrder[right.provider];
+      const an = oa != null && oa !== "" && Number.isFinite(Number(oa)) ? Number(oa) : null;
+      const bn = ob != null && ob !== "" && Number.isFinite(Number(ob)) ? Number(ob) : null;
+      if (an != null && bn != null && an !== bn) return an - bn;
+      if (an != null && bn == null) return -1;
+      if (an == null && bn != null) return 1;
+      if (left.provider !== right.provider) return String(left.provider).localeCompare(String(right.provider));
+      // 组内：排序值小（低分）排前；无分哨兵自然排最后。
+      if (left.value !== right.value) return left.value - right.value;
+      return left.index - right.index;
+    })
+    .map((entry) => entry.model);
 }
 
 // 供应商排序后的组键数组（给组间拖拽 / 渲染组标题用）。

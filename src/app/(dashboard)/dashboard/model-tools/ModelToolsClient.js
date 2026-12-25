@@ -17,7 +17,7 @@ import Modal, { ConfirmModal } from "@/shared/components/Modal";
 // 可达性结果展示 + 默认基座分 fallback。
 import { aggregateModelCapabilityScores, buildCapabilityScores } from "@/lib/optimizer/capabilityScore";
 // 候选排序：分数/供应商/模型列头切换与排序值解析。
-import { resolveSortValue, sortCandidateReasons, sortModelIdsBySortValue, sortModelsByProviderAndSortValue, withCandidateSortValue } from "@/lib/optimizer/comboSort";
+import { resolveSortValue, sortCandidateReasons, sortModelIdsByProviderAndSortValue, sortModelsByProviderAndSortValue, withCandidateSortValue } from "@/lib/optimizer/comboSort";
 // 拖拽排序数组移动工具（探测顺序与缓存刷新回调中使用）。
 // 复用统一模型身份解析：展示用 leaf name，避免各处手工 split。
 import { isModelDisabled, splitModelId } from "@/lib/optimizer/modelIdentity";
@@ -616,9 +616,15 @@ export default function ModelToolsClient() {
     }
     return map;
   }, [preview?.reasons, previewSortValues]);
+  // 合并已保存供应商顺序与预览临时草稿，供保存名单与后端生成统一口径。
+  const previewProviderOrderMerged = useMemo(
+    () => ({ ...(settings?.providerOrder || {}), ...previewProviderOrder }),
+    [settings?.providerOrder, previewProviderOrder],
+  );
+  // 最终保存名单：先按供应商排序值分组，组内按模型排序值升序；与预览分组展示顺序一致。
   const previewModelsForSave = useMemo(
-    () => sortModelIdsBySortValue(preview?.models || [], previewSortValueMap),
-    [preview?.models, previewSortValueMap],
+    () => sortModelIdsByProviderAndSortValue(preview?.models || [], previewSortValueMap, previewProviderOrderMerged),
+    [preview?.models, previewSortValueMap, previewProviderOrderMerged],
   );
 
   // 运行任务状态。
@@ -1277,6 +1283,7 @@ export default function ModelToolsClient() {
         ...previewRequest,
         selectedModels: previewModelsForSave,
         sortValues: previewSortValueMap,
+        providerOrder: previewProviderOrderMerged,
         name: preview.name?.trim() || undefined,
       }),
     })
@@ -1312,6 +1319,7 @@ export default function ModelToolsClient() {
         ...previewRequest,
         selectedModels: previewModelsForSave,
         sortValues: previewSortValueMap,
+        providerOrder: previewProviderOrderMerged,
         name: target.name,
       }),
     })

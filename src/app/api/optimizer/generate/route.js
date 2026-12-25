@@ -7,7 +7,7 @@ import { createOptimizerRun, updateOptimizerRun, pruneOptimizerRuns } from "@/li
 import { buildModelsList } from "@/app/api/v1/models/route.js";
 import { getDisabledModels } from "@/lib/disabledModelsDb.js";
 import { generateComboPreview } from "@/lib/optimizer/comboGenerator.js";
-import { resolveSortValue, sortModelIdsBySortValue } from "@/lib/optimizer/comboSort.js";
+import { resolveSortValue, sortModelIdsByProviderAndSortValue } from "@/lib/optimizer/comboSort.js";
 // 繁忙度慢变量：组合生成按繁忙度降权，把经常限流的模型后置。
 import { buildBusynessMap } from "@/lib/optimizer/modelBusyness.js";
 import { resetComboRotation } from "open-sse/services/combo.js";
@@ -176,8 +176,13 @@ export async function POST(request) {
   const requestedSortValues = body.sortValues && typeof body.sortValues === "object" && !Array.isArray(body.sortValues) ? body.sortValues : {};
   // 预览行和候选 ID 共用的最终排序值映射。
   const sortValueMap = Object.fromEntries((preview.reasons || []).map((reason) => [reason.model, resolveSortValue(reason, requestedSortValues)]));
-  // 最终保存顺序与预览一致：排序值从小到大（小=优先 → 低分模型在前），无分哨兵排最后；同分保持预览中的原始顺序。
-  const orderedModels = sortModelIdsBySortValue(preview.models, sortValueMap);
+  // 供应商排序值：优先使用请求体（含预览临时草稿），其次已保存设置；未配置供应商按字典序兜底。
+  const requestedProviderOrder = body.providerOrder && typeof body.providerOrder === "object" && !Array.isArray(body.providerOrder)
+    ? body.providerOrder
+    : (settings.providerOrder || {});
+  // 最终保存顺序与预览分组一致：先按供应商排序值分组（小=优先），组内按排序值从小到大（低分在前），
+  // 无分哨兵排最后；同分保持预览中的原始顺序。
+  const orderedModels = sortModelIdsByProviderAndSortValue(preview.models, sortValueMap, requestedProviderOrder);
   // 创建新组合时重名必须拒绝，绝不覆盖。
   if (body.mode === "create") {
     if (preview.nameError) return NextResponse.json({ error: preview.nameError, preview }, { status: 409 });
