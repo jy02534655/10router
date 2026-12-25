@@ -160,6 +160,61 @@ git diff --name-only origin/main...HEAD -- open-sse
 1. **需求先行**：新增开发计划前，先在 `docs/需求台账.md`（或 dev-board「需求」页）登记需求；创建计划必须关联至少 1 条需求编号。dev-board 会拒绝未关联需求的新计划。
 2. **计划承接**：计划创建/调整后，需求台账「关联 bug/计划」列必须出现该计划编号（走 dev-board 时自动写回；手工建计划要补）。
 3. **测试用例**：计划 `config.test_cases` 至少 1 条；没有用例的计划不得标记完成。
-4. **测试记录**：每次完成计划、里程碑或门禁，必须通过 dev-board 跑测试脚本（如 `cd tests && npx vitest run unit/<相关>.test.js`）或记录计划级人工验证，落 `test_run`（`plan_id` 指向该计划）。计划 `status=done` 前必须有至少 1 条 `status=passed` 的记录。
+4. **测试记录**：每次完成计划、里程碑或门禁，必须通过 dev-board 跑测试脚本（如 `cd tests && npx vitest run unit/<相关>.test.js`）或记录计划级人工验证，落 `test_run`（`plan_id` 指向该计划）。计划 `status=done` 前必须有至少 1 条 `status=passed` 的记录。**AI 跑 vitest 后用 `tools/run-tests-and-record.py` 自动记录（见 §6），无需手动录入。**
 5. **如实记录**：被跳过 / 排队 / 等待的检查写清原因，不得写成通过；不得手工改 `test_run.status` 或直接改 `.dev-board` 库伪造记录。
 6. **缺口查询**：`GET /api/requirements?gap=no_plan|no_test_case|no_test_record|no_pass|no_acceptance`、`GET /api/plans?gap=no_requirement|no_test_case|no_test_record|no_pass`。需求实现状态由关联计划状态 + 测试记录派生，`impl_status` 仅作人工口径备注。
+
+---
+
+## 6. 测试结果自动记录 + MCP 未启动降级（强制）
+
+### 6.1 自动记录链路
+
+AI 跑 vitest 时用 `tools/run-tests-and-record.py` 代替直接 `npx vitest run`，包装器跑完 vitest 后**自动**调用 `E:\游戏\dev-board\tools\record_test_run.py` 记录到 dev-board：
+
+```bash
+# 代替直接 npx vitest run
+python tools/run-tests-and-record.py --plan plan_xxx
+python tools/run-tests-and-record.py --plan plan_xxx -- unit/capabilities.test.js
+```
+
+- 传入 `--plan` 时记录关联到该计划；
+- 不传 `--plan` 时记录为总体测试结果；
+- 记录失败只打印警告，**不影响 vitest 退出码**。
+
+### 6.2 双通道写入（REST API 优先，SQLite 兜底）
+
+`record_test_run.py` 按以下顺序写入：
+
+1. **dev-board 服务运行中**（`127.0.0.1:5180` 可达）→ 调 REST API，走字段级校验与幂等；
+2. **dev-board 服务未运行** → 直接写项目 `.dev-board/dev-board.db` 的 `test_run` 表（Python `sqlite3` 标准库）。
+
+### 6.3 MCP 未启动时 AI 直接维护数据
+
+dev-board MCP 服务未启动时，AI **仍可完整维护**计划 / Bug / 需求 / 测试记录数据：
+
+| 操作 | MCP 运行中 | MCP 未启动 |
+|---|---|---|
+| 读数据 | MCP `get_plan` / `get_bug` 等 | Python `sqlite3` 直查 `.dev-board/dev-board.db` |
+| 写计划 / Bug | MCP `create_plan` / `create_bug` | Python `sqlite3` 直写 |
+| 写需求台账 | MCP `create_requirement` | Python `sqlite3` 直写 + 手工同步 `docs/需求台账.md` |
+| 记录测试结果 | MCP `record_plan_verification` | `record_test_run.py` 自动降级 SQLite |
+| 资料库三表（doc/acceptance/requirement） | MCP 写入（自动回写源 `.md`） | **必须启动 dev-board 服务**，源 Markdown 是本体 |
+
+> **资料库三表例外**：doc / acceptance / requirement 的源 `.md` 是本体、SQLite 是派生索引，增改必须经 dev-board REST/MCP 回写源文件。MCP 未启动时只能只读查询。
+
+### 6.4 AI 跑测试后的标准动作
+
+```
+1. 跑测试：python tools/run-tests-and-record.py --plan <计划ID> [测试文件...]
+2. 包装器自动记录到 dev-board                （无需手动操作）
+3. 如自动记录失败（服务未运行），AI 可手动补录：
+   python E:\游戏\dev-board\tools\record_test_run.py \
+     --project-id proj_10router \
+     --project-path "D:\Code\me\10router" \
+     --plan-id <计划ID> --result passed|failed \
+     --report reports/vitest-results.json \
+     --source vitest --kind script --note "备注"
+```
+
+AI 不得跳过记录步骤；自动记录失败时必须手动补录。
