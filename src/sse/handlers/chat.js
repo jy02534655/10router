@@ -13,7 +13,7 @@ import {
 import { getSettings, getChannelBlock, setChannelBlock, clearChannelBlock } from "@/lib/localDb";
 import { buildChannelBlock, channelBlockRemainingMs, formatRetryAfter, withChannelScopeHint, withRateLimitHint, withInsufficientBalanceHint, isInsufficientBalanceText, withZeroQuotaHint } from "open-sse/services/accountFallback.js";
 import { CHANNEL_BLOCK_MS } from "open-sse/config/errorConfig.js";
-import { getModelInfo, getComboModels } from "../services/model.js";
+import { getModelInfo, getComboModels, resolvePublicModelId } from "../services/model.js";
 import { isOversizedForCbcn, describeCbcnOversize } from "open-sse/executors/codebuddy-cn.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
@@ -841,6 +841,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   }
 
   const { provider, model } = modelInfo;
+  // 运行时可达性按公开前缀记录；路由、账号、冷却继续使用内部节点 ID。
+  const publicModelId = await resolvePublicModelId(provider, model);
 
   // Routing shown in the unified "▶" line (client model → provider/model)
 
@@ -1110,7 +1112,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         // 首字节超时视为实际使用中的不可达（timeout），写入可达性评估。
         try {
           // 异步落库不阻塞当前错误响应。
-          recordRuntimeFailure({ model: firstByteModelId, status: 408, errorText: "first_byte_timeout", latencyMs: Date.now() - attemptStartedAt });
+          recordRuntimeFailure({ model: publicModelId, status: 408, errorText: "first_byte_timeout", latencyMs: Date.now() - attemptStartedAt });
         } catch {
           // 记录失败忽略。
         }
@@ -1135,7 +1137,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       // 实际请求成功：若最近可达性结论不是 pass，则写入 pass 主动恢复。
       try {
         // 异步记录，不阻塞响应返回。带上真实端到端延迟供短窗劣化信号采集。
-        recordRuntimeSuccess({ model: `${provider}/${model}`, latencyMs: Date.now() - attemptStartedAt });
+        recordRuntimeSuccess({ model: publicModelId, latencyMs: Date.now() - attemptStartedAt });
       } catch {
         // 记录失败忽略。
       }
@@ -1158,7 +1160,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     try {
       // 使用完整模型 ID 记录，供可达性探针与组合生成读取。
       recordRuntimeFailure({
-        model: `${provider}/${model}`,
+        model: publicModelId,
         status: result.status,
         errorText: result.error,
         transport: result.transport === true,

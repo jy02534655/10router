@@ -150,3 +150,16 @@ git diff --name-only origin/main...HEAD -- open-sse
 - 安全相关（`JWT_SECRET`、`INITIAL_PASSWORD`、`custom-server.js` 的 IP / 转发头处理）改动要格外谨慎，
   保留「只信任 loopback 反代转发头」的既有逻辑。
 - 测试套件**不是**全绿基线（约 36 个预期红），回归判定只看 `verify-no-regression.mjs`。
+
+---
+
+## 5. 需求 → 计划 → 测试记录闭环（强制）
+
+> 通用原文见 dev-board `docs/项目硬约束.md` 第四节。违反视为未完成。
+
+1. **需求先行**：新增开发计划前，先在 `docs/需求台账.md`（或 dev-board「需求」页）登记需求；创建计划必须关联至少 1 条需求编号。dev-board 会拒绝未关联需求的新计划。
+2. **计划承接**：计划创建/调整后，需求台账「关联 bug/计划」列必须出现该计划编号（走 dev-board 时自动写回；手工建计划要补）。
+3. **测试用例**：计划 `config.test_cases` 至少 1 条；没有用例的计划不得标记完成。
+4. **测试记录**：每次完成计划、里程碑或门禁，必须通过 dev-board 跑测试脚本（如 `cd tests && npx vitest run unit/<相关>.test.js`）或记录计划级人工验证，落 `test_run`（`plan_id` 指向该计划）。计划 `status=done` 前必须有至少 1 条 `status=passed` 的记录。
+5. **如实记录**：被跳过 / 排队 / 等待的检查写清原因，不得写成通过；不得手工改 `test_run.status` 或直接改 `.dev-board` 库伪造记录。
+6. **缺口查询**：`GET /api/requirements?gap=no_plan|no_test_case|no_test_record|no_pass|no_acceptance`、`GET /api/plans?gap=no_requirement|no_test_case|no_test_record|no_pass`。需求实现状态由关联计划状态 + 测试记录派生，`impl_status` 仅作人工口径备注。

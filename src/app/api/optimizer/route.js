@@ -18,6 +18,7 @@ import { isModelDisabled } from "@/lib/optimizer/modelIdentity.js";
 import { resolveAnalysisTarget } from "@/lib/optimizer/analysisTarget.js";
 // 共享聚合：供应商账号列表与模型清单，避免与模型工具接口各写一份。
 import { buildProviderAccounts, buildDashboardModels } from "@/lib/optimizer/dashboardSnapshot.js";
+import { normalizeOptimizerAssessments } from "@/lib/optimizer/providerModelId.js";
 
 // 返回面板需要的设置、组合、模型、动作、摘要和评估。
 export async function GET() {
@@ -26,14 +27,17 @@ export async function GET() {
   // 进入面板时对账上次进程遗留的 running 评估，先落 interrupted 再读取运行列表。
   await reconcileInterruptedEvaluationRuns().catch(() => []);
   // 并行读取组合、运行摘要与评估，减少面板等待。
-  const [combos, runs, assessments, connections, nodes] = await Promise.all([
+  const [combos, runs, rawAssessments, connections, loadedNodes] = await Promise.all([
     getCombos(),
     listOptimizerRuns({ limit: 30 }),
     getLatestOptimizerAssessments(),
     // 已配置账号/凭据的供应商：手动规则下拉只允许从这里选择，不列出注册表全部供应商。
     getProviderConnections().catch(() => []),
-    getProviderNodes().catch(() => []),
+    // 读取失败时留空展示，但评估归一化保持原始值，不清理未知节点记录。
+    getProviderNodes().catch(() => null),
   ]);
+  const nodes = Array.isArray(loadedNodes) ? loadedNodes : [];
+  const assessments = normalizeOptimizerAssessments(rawAssessments, Array.isArray(loadedNodes) ? loadedNodes : null, { fold: true, dropOrphanNodes: true });
   // 聚合已配置账号的供应商，别名和正式 ID 已由连接仓储统一；已移除供应商不再出现。
   const { providers, providerNames } = buildProviderAccounts({ connections, nodes, filterRemovedProviders: true });
   // 读取手动禁用模型，供模型选择器提示。

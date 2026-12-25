@@ -48,6 +48,7 @@ vi.mock("open-sse/services/combo.js", () => ({
 }));
 vi.mock("../../src/sse/services/model.js", () => ({
   getModelInfo: mocks.getModelInfo,
+  resolvePublicModelId: async (provider, model) => `${provider}/${model}`,
   getComboModels: async () => null,
 }));
 vi.mock("open-sse/services/capacityAdapter.js", () => ({

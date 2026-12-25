@@ -6,6 +6,8 @@ import { translate, translateTemplate } from "./modelToolsI18n";
 import { providerDisplayName } from "@/lib/optimizer/providerDisplayName.js";
 // 模型身份拆分：去掉供应商前缀取展示名。
 import { splitModelId } from "@/lib/optimizer/modelIdentity";
+// 供应商别名归一化（注册表 id → 目录别名）。
+import { toAliasModelId } from "@/lib/optimizer/providerModelId.js";
 
 // 展示用模型名：去掉供应商前缀，保留模型原大小写。
 export function modelLeafText(modelId) {
@@ -318,11 +320,13 @@ export function latestTextAssessments(assessments) {
   for (const assessment of assessments || []) {
     // 只关心 text 能力且带模型 ID 的记录。
     if (assessment.capability !== "text" || !assessment.model) continue;
+    // 读取端兜底别名归一化：API 已归一化，这里再防御一次，避免 minimax-code/mcode 重复成两张卡。
+    const model = toAliasModelId(assessment.model);
     // 读取已有记录。
-    const known = map.get(assessment.model);
+    const known = map.get(model);
     // 同一模型保留更新的一条。
     if (!known || Date.parse(assessment.assessedAt || 0) > Date.parse(known.assessedAt || 0)) {
-      map.set(assessment.model, assessment);
+      map.set(model, model === assessment.model ? assessment : { ...assessment, model });
     }
   }
   // 返回索引表。

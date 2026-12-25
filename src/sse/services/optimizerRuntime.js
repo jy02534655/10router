@@ -29,6 +29,8 @@ import * as rateHeadroom from "@/sse/services/rateHeadroom.js";
 import { resolveLimitsForModel } from "@/lib/optimizer/limitProfileStore.js";
 // SWRR 同档位内平滑分配：按速率余量 + 额度余量在 L2 档位内加权挑选，不越过档位边界。
 import { applySwrr as applySwrrWeights } from "@/lib/optimizer/swrrWeights.js";
+// 评估快照统一使用公开模型前缀；自定义节点 UUID 只用于路由与冷却。
+import { normalizeOptimizerAssessments } from "@/lib/optimizer/providerModelId.js";
 
 // 规则引擎模块预加载：高频错误下复用同一个 Promise，避免每次 onResult 都创建新 Promise。
 let ruleEngineModulePromise = null;
@@ -249,7 +251,19 @@ export async function refreshOptimizerRuntime(options = {}) {
     // 总开关只控制后台定时分析和新的自动动作，不能隐藏或禁用用户已经应用的临时策略。
     const actions = await db.listActiveOptimizerActions();
     // 读取每个模型最新能力评估。
-    const assessments = await db.getLatestOptimizerAssessments();
+    const rawAssessments = await db.getLatestOptimizerAssessments();
+    // 节点读取失败时只归一化已知映射，不清理任何历史 UUID 记录。
+    let providerNodes = null;
+    try {
+      if (typeof db.getProviderNodes === "function") {
+        const loadedNodes = await db.getProviderNodes();
+        if (Array.isArray(loadedNodes)) providerNodes = loadedNodes;
+      }
+    } catch {
+      // 保留原始评估，等待下次刷新重试节点读取。
+    }
+    // 同模型/能力折叠到最新记录，避免内部 UUID 与公开前缀各占一条。
+    const assessments = normalizeOptimizerAssessments(rawAssessments, providerNodes, { fold: true, dropOrphanNodes: true });
     // 读取活跃错误规则与冷却参数覆盖（失败时回退空集合，不阻塞运行时刷新）。
     // 过期规则即使尚未被调度归档，也不得进入请求路径。
     const nowMs = Date.now();

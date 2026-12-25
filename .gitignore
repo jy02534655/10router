@@ -172,3 +172,5 @@ desktop/dist2/
 /.tmp-*
 /.tmpmod/
 >>>>>>> origin/fix/model-tools-reachability
+
+/.dev-board/

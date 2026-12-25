@@ -442,8 +442,31 @@ export default function ProvidersTab({
               />
             )}
             renderGroupActions={(provider) => {
-              // 移除手动排序输入；供应商分组保持按 providerOrder 设置的稳定顺序。
-              return null;
+              // 供应商排序值：优先草稿，否则读取已保存值。
+              const providerDraft = providerOrderDraft[provider] ?? (settings?.providerOrder?.[provider] ?? "");
+              // 只保留唯一的供应商排序值输入；旧的模型级排序值设置已移除。
+              return (
+                <span className="inline-flex items-center gap-1 text-[11px]">
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    data-provider-order={provider}
+                    aria-label={translateTemplate("Provider sort value for {provider}", { provider: providerDisplayName(provider) })}
+                    placeholder={translate("Provider #")}
+                    title={translate("Provider sort value (ascending; smaller numbers rank first)")}
+                    value={providerDraft}
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) => setProviderOrderDraft((current) => ({ ...current, [provider]: event.target.value }))}
+                    onBlur={(event) => commitProviderOrder(provider, event.target.value)}
+                    onKeyDown={(event) => {
+                      // 回车提交并失焦。
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                    className="h-6 w-14 rounded border border-border bg-surface px-1.5 text-[11px] tabular-nums text-text-muted placeholder:text-text-muted/60 focus:outline-none focus:ring-1 focus:ring-brand-500/40"
+                  />
+                </span>
+              );
             }}
             renderItem={(model) => {
               // 是否选中。

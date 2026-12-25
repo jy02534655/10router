@@ -10,6 +10,7 @@ import { getOptimizerRuntimeStatus, refreshOptimizerRuntime, setOptimizerRuntime
 import { isEvaluationTaskRunning, getActiveEvaluationRunId, reconcileInterruptedEvaluationRuns } from "@/lib/optimizer/evaluationTasks.js";
 // 共享聚合：供应商账号列表与模型清单，避免与智能路由接口各写一份。
 import { buildProviderAccounts, buildDashboardModels } from "@/lib/optimizer/dashboardSnapshot.js";
+import { normalizeOptimizerAssessments } from "@/lib/optimizer/providerModelId.js";
 
 // 返回模型工具需要的设置、组合、模型、评估和两类运行记录。
 export async function GET() {
@@ -18,14 +19,18 @@ export async function GET() {
   // 进入模块时对账上次进程遗留的 running 评估。
   await reconcileInterruptedEvaluationRuns().catch(() => []);
   // 并行读取模块所需数据。
-  const [combos, evaluationRuns, generationRuns, assessments, connections, nodes] = await Promise.all([
+  const [combos, evaluationRuns, generationRuns, rawAssessments, connections, loadedNodes] = await Promise.all([
     getCombos(),
     listOptimizerRuns({ type: "evaluation", limit: 50 }),
     listOptimizerRuns({ type: "generation", limit: 50 }),
     getLatestOptimizerAssessments(),
     getProviderConnections().catch(() => []),
-    getProviderNodes().catch(() => []),
+    // 失败时返回 null，避免把数据库故障误当成所有节点已删除而清空评估。
+    getProviderNodes().catch(() => null),
   ]);
+  const nodes = Array.isArray(loadedNodes) ? loadedNodes : [];
+  // 评估统一使用公开节点前缀，折叠内部 UUID 与公开前缀的重复记录。
+  const assessments = normalizeOptimizerAssessments(rawAssessments, Array.isArray(loadedNodes) ? loadedNodes : null, { fold: true, dropOrphanNodes: true });
   // 聚合已配置供应商账号与自定义节点展示名；已移除供应商不再出现。
   const { providers, providerNames } = buildProviderAccounts({ connections, nodes, filterRemovedProviders: true });
   // 手动禁用模型。

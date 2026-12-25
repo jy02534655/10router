@@ -1,6 +1,7 @@
 // 实际请求路径的可达性记录：真实调用失败时主动标记不可达，成功后恢复。
 // 写入 optimizerAssessments 的 evidenceSource 为 runtime，探针结果仍为 probe。
 import { createOptimizerAssessment, getLatestOptimizerAssessments } from "@/lib/db/index.js";
+import { buildProviderNodeLookup, normalizeOptimizerAssessments, toAliasModelId, toPublicModelId } from "./providerModelId.js";
 // 短窗近期劣化信号（影子模式）：只记录不改变排序，供离线对比。
 import { recordRecentOutcome } from "./recentDegradationSignals.js";
 
@@ -18,6 +19,57 @@ let cacheLoaded = false;
 let cacheLoadedAt = 0;
 // 缓存刷新中的 Promise，避免并发重复查询。
 let cacheLoading = null;
+// 当前自定义节点列表与内部 ID→公开前缀索引；仅成功读取节点时启用归一化。
+let providerNodesCache = null;
+let providerNodeLookup = new Map();
+// 最近一次节点查询时间（含失败），在同一 TTL 内不重复读库。
+let providerNodesCheckedAt = 0;
+let providerNodesLoading = null;
+// 每次重置递增，忽略重置前尚未完成的节点查询结果。
+let providerNodesEpoch = 0;
+
+// 可选读取当前节点；测试或旧版数据库未导出该函数时视为节点未加载。
+async function loadProviderNodes() {
+  try {
+    const db = await import("@/lib/db/index.js");
+    if (typeof db.getProviderNodes !== "function") return null;
+    const nodes = await db.getProviderNodes();
+    return Array.isArray(nodes) ? nodes : null;
+  } catch {
+    return null;
+  }
+}
+
+// 按 TTL 异步刷新节点索引；读取失败时清空映射并禁用孤立节点清理，等待下次重试。
+function ensureProviderNodeLookup() {
+  if (Date.now() - providerNodesCheckedAt < CACHE_TTL_MS) return Promise.resolve();
+  if (providerNodesLoading) return providerNodesLoading;
+  const epoch = providerNodesEpoch;
+  providerNodesLoading = loadProviderNodes()
+    .then((nodes) => {
+      if (epoch !== providerNodesEpoch) return;
+      providerNodesCheckedAt = Date.now();
+      if (!Array.isArray(nodes)) {
+        providerNodesCache = null;
+        providerNodeLookup = new Map();
+        return;
+      }
+      providerNodesCache = nodes;
+      providerNodeLookup = buildProviderNodeLookup(nodes);
+    })
+    .catch(() => {})
+    .finally(() => {
+      if (epoch === providerNodesEpoch) providerNodesLoading = null;
+    });
+  return providerNodesLoading;
+}
+
+// 已加载节点时立即归一化；未加载时保留原始键，等待读取路径统一归一化。
+function canonicalRuntimeModel(model) {
+  const publicId = providerNodesCache ? toPublicModelId(model, providerNodeLookup) : model;
+  // 写入键统一为目录别名，与读取侧/最新状态缓存的键保持一致（minimax-code → mcode）。
+  return toAliasModelId(publicId);
+}
 
 // 把真实请求失败映射为可达性评估结论；返回 null 表示不属于模型不可用。
 export function classifyRuntimeFailure({ status, errorText, transport = false } = {}) {
@@ -65,12 +117,13 @@ function ensureLatestStatusCache(nowMs = Date.now()) {
   if (cacheLoaded && nowMs - cacheLoadedAt < CACHE_TTL_MS) return Promise.resolve();
   // 已有刷新请求时复用，避免并发查询数据库。
   if (cacheLoading) return cacheLoading;
-  // 读取每个模型每种能力的最新评估。
-  cacheLoading = getLatestOptimizerAssessments()
-    .then((rows) => {
-      // 重新填充缓存，保留 text 结论。
+  // 读取每个模型每种能力的最新评估，同时刷新自定义节点映射。
+  cacheLoading = Promise.all([getLatestOptimizerAssessments(), ensureProviderNodeLookup()])
+    .then(([rows]) => {
+      // 重新填充缓存：先把节点 UUID 归一化为公开模型 ID，再折叠同一模型/能力的最新结论。
+      const assessments = normalizeOptimizerAssessments(rows, providerNodesCache, { fold: true, dropOrphanNodes: true });
       latestStatusCache.clear();
-      for (const row of Array.isArray(rows) ? rows : []) {
+      for (const row of assessments) {
         // 只缓存文本能力的结论。
         if (row?.model && String(row.capability || "text") === "text") {
           // 记录状态字符串。
@@ -99,9 +152,13 @@ function ensureLatestStatusCache(nowMs = Date.now()) {
 export function recordRuntimeFailure({ model, status, errorText, transport = false, latencyMs = null, nowMs = Date.now() } = {}) {
   // 模型 ID 为空直接跳过。
   if (typeof model !== "string" || !model.trim()) return null;
+  // 后台刷新节点映射，供后续同步失败记录使用；本次先用已加载的映射。
+  ensureProviderNodeLookup().catch(() => {});
+  // 自定义节点的内部 UUID 统一写成公开前缀模型 ID。
+  const canonicalModel = canonicalRuntimeModel(model);
   // 短窗劣化信号：失败样本计入（客户端错误会被模块内部忽略），异常不影响主路径。
   try {
-    recordRecentOutcome(model, { status: Number(status) || 0, ok: false, ttftMs: Number.isFinite(Number(latencyMs)) ? Number(latencyMs) : null, nowMs });
+    recordRecentOutcome(canonicalModel, { status: Number(status) || 0, ok: false, ttftMs: Number.isFinite(Number(latencyMs)) ? Number(latencyMs) : null, nowMs });
   } catch {
     // 劣化信号记录失败忽略。
   }
@@ -110,7 +167,7 @@ export function recordRuntimeFailure({ model, status, errorText, transport = fal
   // 非模型不可用错误不记录。
   if (!mapping) return null;
   // 构造节流键。
-  const key = `${model}|${mapping.status}|${mapping.errorCategory}`;
+  const key = `${canonicalModel}|${mapping.status}|${mapping.errorCategory}`;
   // 读取上次写入时间。
   const lastAt = lastWriteAt.get(key);
   // 节流窗口内重复失败不重复写库（无历史记录时总是允许写入）。
@@ -118,11 +175,11 @@ export function recordRuntimeFailure({ model, status, errorText, transport = fal
   // 记录写入时间。
   lastWriteAt.set(key, nowMs);
   // 更新缓存中的最新状态。
-  latestStatusCache.set(model, mapping.status);
+  latestStatusCache.set(canonicalModel, mapping.status);
   // 异步写库，失败忽略，避免影响主请求。
   return createOptimizerAssessment({
-    // 评估模型为真实请求的完整模型 ID。
-    model,
+    // 评估模型为公开前缀的完整模型 ID。
+    model: canonicalModel,
     // 真实请求只覆盖文本能力。
     capability: "text",
     // 结论来自失败分类。
@@ -144,22 +201,24 @@ export function recordRuntimeFailure({ model, status, errorText, transport = fal
 export function recordRuntimeSuccess({ model, latencyMs = null, nowMs = Date.now() } = {}) {
   // 模型 ID 为空直接跳过。
   if (typeof model !== "string" || !model.trim()) return Promise.resolve(null);
-  // 短窗劣化信号：成功样本计入，异常不影响主路径。
-  try {
-    recordRecentOutcome(model, { status: 200, ok: true, ttftMs: Number.isFinite(Number(latencyMs)) ? Number(latencyMs) : null, nowMs });
-  } catch {
-    // 劣化信号记录失败忽略。
-  }
-  // 读取并刷新最新状态缓存。
+  // 读取并刷新最新状态缓存，同时确保节点映射可用后再确定公开模型 ID。
   return ensureLatestStatusCache(nowMs).then(() => {
+    // 自定义节点的内部 UUID 统一写成公开前缀模型 ID。
+    const canonicalModel = canonicalRuntimeModel(model);
+    // 短窗劣化信号：成功样本计入，异常不影响主路径。
+    try {
+      recordRecentOutcome(canonicalModel, { status: 200, ok: true, ttftMs: Number.isFinite(Number(latencyMs)) ? Number(latencyMs) : null, nowMs });
+    } catch {
+      // 劣化信号记录失败忽略。
+    }
     // 读取当前缓存状态。
-    const previous = latestStatusCache.get(model);
+    const previous = latestStatusCache.get(canonicalModel);
     // 已经是 pass 时不重复写库。
     if (previous === "pass") return null;
     // 只有存在非 pass 结论时才需要恢复；未知状态不写。
     if (!previous) return null;
     // 构造成功写入节流键。
-    const key = `${model}|pass|`;
+    const key = `${canonicalModel}|pass|`;
     // 读取上次成功写入时间。
     const lastSuccessAt = lastWriteAt.get(key);
     // 节流窗口内不重复写入。
@@ -167,11 +226,11 @@ export function recordRuntimeSuccess({ model, latencyMs = null, nowMs = Date.now
     // 记录写入时间。
     lastWriteAt.set(key, nowMs);
     // 更新缓存为 pass。
-    latestStatusCache.set(model, "pass");
+    latestStatusCache.set(canonicalModel, "pass");
     // 写入 pass 评估用于恢复可达状态。
     return createOptimizerAssessment({
-      // 评估模型。
-      model,
+      // 评估模型为公开前缀的完整模型 ID。
+      model: canonicalModel,
       // 文本能力。
       capability: "text",
       // 成功结论。
@@ -200,4 +259,10 @@ export function resetRuntimeReachabilityState() {
   cacheLoadedAt = 0;
   // 重置刷新占位。
   cacheLoading = null;
+  // 清空节点索引与刷新状态。
+  providerNodesCache = null;
+  providerNodeLookup = new Map();
+  providerNodesCheckedAt = 0;
+  providerNodesLoading = null;
+  providerNodesEpoch += 1;
 }

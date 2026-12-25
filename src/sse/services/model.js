@@ -1,6 +1,8 @@
 // Re-export from open-sse with localDb integration
 import { getModelAliases, getComboByName, getProviderNodes } from "@/lib/localDb";
 import { parseModel as parseModelCore, resolveModelAliasFromMap, resolveModelAliasCore, getModelInfoCore, isCodexBareSlug } from "open-sse/services/model.js";
+import { ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, OPENAI_COMPATIBLE_PREFIX } from "@/shared/constants/providers.js";
+import { buildProviderNodeLookup, toPublicModelId } from "@/lib/optimizer/providerModelId.js";
 import { filterDisabledComboModels } from "open-sse/services/combo.js";
 import REGISTRY from "open-sse/providers/registry/index.js";
 
@@ -98,6 +100,23 @@ export async function getModelInfo(modelStr, { inferFallback = true } = {}) {
     return { provider: null, model: parsed.model };
   }
   return getModelInfoCore(modelStr, getModelAliases);
+}
+
+/**
+ * 将自定义节点的内部 ID 对应的模型映射回公开前缀模型 ID。
+ * 路由仍使用内部 ID；仅评估、快照等对外键需要公开 ID。读取节点失败时保持原 ID。
+ */
+export async function resolvePublicModelId(provider, model) {
+  const rawId = `${provider}/${model}`;
+  const isCustomNode = [OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX].some((prefix) => String(provider || "").startsWith(prefix));
+  // 内置供应商不读节点表，避免给聊天热路径增加数据库查询。
+  if (!isCustomNode) return rawId;
+  try {
+    const nodes = await getProviderNodes();
+    return toPublicModelId(rawId, buildProviderNodeLookup(nodes));
+  } catch {
+    return rawId;
+  }
 }
 
 /**

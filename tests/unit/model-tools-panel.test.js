@@ -158,6 +158,38 @@ describe("model tools panel", () => {
     expect(buttonByText("按分数生成组合日志")).toBeTruthy();
   });
 
+  it("已删账号残留评估不补幽灵卡：loomy、teleagent", async () => {
+    data.models = [{ id: "p/a", provider: "p", leafName: "a", disabled: false, notRoutable: false, skills: [] }];
+    data.providers = [{ provider: "p", accounts: 1, name: "P" }];
+    data.assessments = [
+      { model: "loomy/DeepSeek-V4.1-Flash", capability: "text", status: "rate_limited", assessedAt: "2026-12-21T09:58:17.628Z", evidenceSource: "runtime" },
+      { model: "teleagent/gpt-4o", capability: "text", status: "fail", assessedAt: "2026-01-01T00:00:00Z", evidenceSource: "probe" },
+    ];
+    await renderPanel();
+    expect(container.querySelector('[data-probe-model="p/a"]')).toBeTruthy();
+    expect(container.querySelector('[data-probe-model="loomy/DeepSeek-V4.1-Flash"]')).toBeNull();
+    expect(container.querySelector('[data-probe-model="teleagent/gpt-4o"]')).toBeNull();
+  });
+
+  it("别名归一化：minimax-code/M3 与 mcode/M3 折叠为一张卡", async () => {
+    data.models = [{ id: "mcode/M3", provider: "mcode", leafName: "M3", disabled: false, notRoutable: false, skills: [] }];
+    data.providers = [{ provider: "minimax-code", accounts: 2, name: "MiniMax Code" }];
+    data.assessments = [
+      { model: "minimax-code/M3", capability: "text", status: "pass", assessedAt: "2026-12-20T00:00:00Z", evidenceSource: "probe", latencyMs: 200 },
+      { model: "mcode/M3", capability: "text", status: "pass", assessedAt: "2026-12-21T00:00:00Z", evidenceSource: "runtime", latencyMs: 150 },
+    ];
+    await renderPanel();
+    expect(container.querySelectorAll('[data-probe-model="mcode/M3"]').length).toBe(1);
+    expect(container.querySelector('[data-probe-model="minimax-code/M3"]')).toBeNull();
+  });
+
+  it("已配置供应商的评估-only 模型按别名匹配仍补卡（qoder → qd）", async () => {
+    data.providers = [{ provider: "qoder", accounts: 1, name: "Qoder" }];
+    data.assessments = [{ model: "qd/qfmodel", capability: "text", status: "pass", assessedAt: "2026-12-20T00:00:00Z", evidenceSource: "probe" }];
+    await renderPanel();
+    expect(container.querySelector('[data-probe-model="qd/qfmodel"]')).toBeTruthy();
+  });
+
   it("探针网格回到宽屏 4 列，间距与边框可辨", async () => {
     await renderPanel();
     const card = container.querySelector('[data-probe-model="p/a"]');

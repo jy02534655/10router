@@ -31,6 +31,8 @@ import { providerDisplayName, registerProviderNames } from "@/lib/optimizer/prov
 import { splitEvaluationBatches } from "@/lib/optimizer/displayFormat.js";
 // 模型工具独立词典翻译函数。
 import { translate, translateTemplate } from "./modelToolsI18n";
+// 可达性探针补卡兜底：过滤已删供应商/已移除注册表供应商的残留评估。
+import { buildModelCatalogSet, buildProviderSourceSet, isSupplementableAssessment } from "@/lib/optimizer/providerCatalogFilter";
 // 解析模型最终生效的推荐/价格标签。
 import { resolveModelTag, normalizeModelTagKey } from "@/lib/optimizer/modelTags.js";
 // 同目录拆分出的页签与面板子组件。
@@ -365,6 +367,13 @@ export default function ModelToolsClient() {
   // 每个模型最近一次 text 结论。
   const latestReachability = useMemo(() => latestTextAssessments(assessments), [assessments]);
 
+  // 补卡兜底用的目录索引与已配置来源索引。
+  const catalogIndex = useMemo(() => buildModelCatalogSet(data?.models), [data?.models]);
+  const providerSourceSet = useMemo(
+    () => buildProviderSourceSet(data?.providers, data?.providerNames),
+    [data?.providers, data?.providerNames],
+  );
+
   // 屏蔽供应商集合。
   const shieldedProviderSet = useMemo(
     () => new Set((settings?.shieldedProviders || []).map((provider) => canonicalProviderId(String(provider)))),
@@ -388,6 +397,9 @@ export default function ModelToolsClient() {
     }
     for (const [modelId, assessment] of latestReachability) {
       if (merged.has(modelId)) continue;
+      // 评估里出现但目录没有的模型：只有其供应商仍在目录或已配置时才补卡。
+      // 已删账号/已移除供应商（loomy、teleagent 等）的残留评估不再显示。
+      if (!isSupplementableAssessment(modelId, catalogIndex, providerSourceSet)) continue;
       const disabled = locallyDisabled.has(modelId) || isModelDisabled(data?.disabledModels, modelId);
       // 评估记录里出现但目录未返回的模型补齐繁忙度信息。
       merged.set(modelId, {
@@ -411,7 +423,7 @@ export default function ModelToolsClient() {
       .filter((model) => showDisabledProbe || !model.disabled)
       .filter((model) => !keyword || model.id.toLowerCase().includes(keyword));
     return { cards, hiddenDisabledCount };
-  }, [modelOptions, probeQuery, latestReachability, showDisabledProbe, capabilityScoresFor, locallyDisabled, data?.disabledModels, shieldedProviderSet, busynessByModel]);
+  }, [modelOptions, probeQuery, latestReachability, showDisabledProbe, capabilityScoresFor, locallyDisabled, data?.disabledModels, shieldedProviderSet, busynessByModel, catalogIndex, providerSourceSet]);
   const probeCards = probeView.cards;
   // 可达性探针排序：组间按 settings.providerOrder（未配置字典序兜底）、组内按模型排序值（未配置按综合评分降序）。
   const sortedProbeCards = useMemo(
