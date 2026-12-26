@@ -1,8 +1,8 @@
 // Qoder auto daily credit claim (both Domestic/CN and International).
 //
 // Automatically claims daily Credits (e.g. 100 Credits refreshed at 10:00 UTC+8,
-// and other platform campaign benefits) for all active Qoder accounts without
-// requiring the user to open the desktop app.
+// and other platform campaign benefits) for all eligible Qoder accounts (incl.
+// manually disabled ones) without requiring the user to open the desktop app.
 //
 // Scheduler ticks every ~2h (+ jitter): an account is checked until today's claim
 // is confirmed, then memoized in `qoderDailyDone` for the rest of the day.
@@ -12,6 +12,7 @@ import {
   QODER_OPENAPI_BASE,
   QODER_CN_OPENAPI_BASE,
 } from "../../../open-sse/shared/qoder/constants.js";
+import { recordCheckinResults } from "./checkinStatus.js";
 
 const TICK_MS = 2 * 60 * 60 * 1000;
 const TICK_JITTER_MS = 10 * 60 * 1000;
@@ -97,7 +98,8 @@ export function getQoderOpenApiBase(provider) {
 }
 
 export function isEligibleQoderConnection(conn) {
-  if (!conn || conn.isActive === false) return false;
+  // 领积分是账号动作而非路由动作：用户手动禁用的连接（isActive === false）同样参与。
+  if (!conn) return false;
   if (conn.provider !== "qoder" && conn.provider !== "qoder-cn") return false;
   const token = conn.accessToken || conn.apiKey;
   return typeof token === "string" && token.trim().length > 0;
@@ -306,6 +308,7 @@ export async function runQoderCheckinTick(deps = {}) {
   const memo = deps.doneMap || (await getDoneMap());
   const today = dayKey(deps.nowMs);
   const results = [];
+  const recorded = {};
 
   for (const conn of eligible) {
     try {
@@ -324,6 +327,7 @@ export async function runQoderCheckinTick(deps = {}) {
       const checkinFn = deps.checkinConnection || checkinOneQoder;
       const outcome = await checkinFn(conn, { ...deps, doneMap: memo });
       results.push(outcome);
+      recorded[conn.id] = outcome;
 
       if (outcome.status === "checked-in") {
         memo[conn.id] = today;
@@ -341,13 +345,15 @@ export async function runQoderCheckinTick(deps = {}) {
         log.warn("QODER_CHECKIN", `${accountLabel(conn)} 领取失败：${outcome.error || outcome.status}`);
       }
     } catch (err) {
-      results.push({
+      const failure = {
         connectionId: conn.id,
         account: conn.name || conn.id,
         provider: conn.provider,
         status: "failed",
         error: err?.message || String(err),
-      });
+      };
+      results.push(failure);
+      recorded[conn.id] = failure;
       log.warn("QODER_CHECKIN", `${accountLabel(conn)} 领取异常：${err?.message || err}`);
     }
   }
@@ -366,6 +372,9 @@ export async function runQoderCheckinTick(deps = {}) {
   }
 
   await persistDoneMap();
+  if (Object.keys(recorded).length > 0) {
+    await (deps.recordResults || recordCheckinResults)("qoder", recorded, deps.nowMs);
+  }
   return results;
 }
 

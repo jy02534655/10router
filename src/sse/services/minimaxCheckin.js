@@ -16,6 +16,7 @@ import { signedAccountRequest } from "../../../open-sse/services/usage/minimax-c
 import { proxyAwareFetch } from "../../../open-sse/utils/proxyFetch.js";
 import { geoRedirectNote } from "../../../open-sse/utils/error.js";
 import { resolveConnectionProxyConfig } from "../../lib/network/connectionProxy.js";
+import { recordCheckinResults } from "./checkinStatus.js";
 
 const TICK_MS = 2 * 60 * 60 * 1000;
 const TICK_JITTER_MS = 10 * 60 * 1000;
@@ -104,7 +105,8 @@ async function persistDoneMap() {
 }
 
 export function isEligibleMinimaxConnection(conn) {
-  if (!conn || conn.isActive === false) return false;
+  // 签到是账号动作而非路由动作：用户手动禁用的连接（isActive === false）同样参与。
+  if (!conn) return false;
   if (!MINIMAX_PROVIDERS.has(conn.provider)) return false;
   const token = conn.accessToken;
   return typeof token === "string" && token.trim().length > 0;
@@ -248,6 +250,7 @@ export async function runMinimaxCheckinTick(deps = {}) {
   const memo = deps.doneMap || (await getDoneMap());
   const today = dayKey(deps.nowMs);
   const results = [];
+  const recorded = {};
 
   for (const conn of eligible) {
     try {
@@ -260,6 +263,7 @@ export async function runMinimaxCheckinTick(deps = {}) {
       const checkinFn = deps.checkinConnection || checkinOneMinimax;
       const outcome = await checkinFn(conn, { ...deps, doneMap: memo });
       results.push(outcome);
+      recorded[conn.id] = outcome;
 
       if (outcome.status === "checked-in") {
         memo[conn.id] = today;
@@ -271,13 +275,15 @@ export async function runMinimaxCheckinTick(deps = {}) {
         log.warn("MINIMAX_CHECKIN", `${accountLabel(conn)} 签到失败：${outcome.error || outcome.status}`);
       }
     } catch (err) {
-      results.push({
+      const failure = {
         connectionId: conn.id,
         account: conn.name || conn.id,
         provider: conn.provider,
         status: "failed",
         error: err?.message || String(err),
-      });
+      };
+      results.push(failure);
+      recorded[conn.id] = failure;
       log.warn("MINIMAX_CHECKIN", `${accountLabel(conn)} 签到异常：${err?.message || err}`);
     }
   }
@@ -294,6 +300,9 @@ export async function runMinimaxCheckinTick(deps = {}) {
   }
 
   await persistDoneMap();
+  if (Object.keys(recorded).length > 0) {
+    await (deps.recordResults || recordCheckinResults)("minimax", recorded, deps.nowMs);
+  }
   return results;
 }
 

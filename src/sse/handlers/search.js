@@ -16,6 +16,7 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 import { checkAndRefreshToken, persistRefreshedCredentials } from "../services/tokenRefresh.js";
 import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo.js";
+import { resolveSimpleComboConfig } from "../services/comboDispatch.js";
 
 /**
  * Handle web search request for the SSE/Next.js server.
@@ -80,10 +81,7 @@ async function handleSearchImpl(request) {
   const combos = await getCombos();
   const comboModels = getComboModelsFromData(providerInput, combos);
   if (comboModels) {
-    const comboStrategies = settings.comboStrategies || {};
-    const comboStrategy = comboStrategies[providerInput]?.fallbackStrategy || settings.comboStrategy || "fallback";
-    const comboStickyLimit = settings.comboStickyRoundRobinLimit;
-    const comboStickyWindowMinutes = comboStrategies[providerInput]?.stickyWindowMinutes ?? settings.comboStickyWindowMinutes;
+    const { comboStrategy, comboStickyLimit, comboStickyWindowMinutes } = resolveSimpleComboConfig(providerInput, settings);
     log.info("SEARCH", `Combo "${providerInput}" with ${comboModels.length} providers (strategy: ${comboStrategy}, sticky: ${comboStickyLimit}, window: ${comboStickyWindowMinutes}m)`);
     return handleComboChat({
       body,

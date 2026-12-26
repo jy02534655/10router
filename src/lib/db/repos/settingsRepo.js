@@ -574,6 +574,12 @@ const DEFAULT_SETTINGS = {
   codeBuddyDailyDone: {},
   // Daily-done memo for compensation pass: { [connectionId]: "YYYY-MM-DD" }
   codeBuddyCompensationDone: {},
+  // Experimental: auto daily check-in for CodeBuddy International accounts
+  // (codebuddy.ai / workbuddy.ai). Independent from the CN toggle — the two
+  // sides run separate campaigns on separate credit pools.
+  codeBuddyIntlCheckin: false,
+  // Daily-done memo for the intl pass: { [connectionId]: "YYYY-MM-DD" }
+  codeBuddyIntlDailyDone: {},
   // Auto daily credit claim for Qoder & Qoder CN accounts.
   qoderCheckin: false,
   // Daily-done memo for Qoder: { [connectionId]: "YYYY-MM-DD" }
@@ -595,6 +601,10 @@ const DEFAULT_SETTINGS = {
   // account of that provider is paused together instead of being walked one by
   // one (that burst is itself the signal the upstream policy reacts to).
   channelBlocks: {},
+  // Experimental: redacted CodeBuddy 11128 request-shape diagnostic log (see
+  // open-sse/utils/cbRequestShape.js). Off by default; env DEBUG_CB_REQUEST_SHAPE=1
+  // also enables it. Hot-switchable from the Experimental page (no restart).
+  debugCbRequestShape: false,
 };
 
 async function readRaw() {
@@ -729,6 +739,57 @@ export async function setProviderStrategyOverride(providerId, override) {
       delete next[providerId];
     }
     return next;
+  });
+}
+
+/**
+ * Atomically replace ONE combo's strategy override inside the settings
+ * transaction, leaving every other combo's entry untouched (mirrors
+ * setProviderStrategyOverride so concurrent dashboard edits never clobber).
+ * Pass null / empty object to delete the entry (back to global default).
+ */
+export async function setComboStrategyOverride(comboName, override) {
+  if (typeof comboName !== "string" || !comboName.trim()) {
+    throw new TypeError("setComboStrategyOverride requires a comboName");
+  }
+  return mutateSettingsMap("comboStrategies", (map) => {
+    const next = { ...map };
+    if (override && typeof override === "object" && !Array.isArray(override) && Object.keys(override).length > 0) {
+      next[comboName] = override;
+    } else {
+      delete next[comboName];
+    }
+    return next;
+  });
+}
+
+/**
+ * Atomically rename a combo's key in settings.comboStrategies when the combo
+ * itself is renamed (prevents losing routerModel / fusion / sticky overrides).
+ */
+export async function renameComboStrategyKey(oldName, newName) {
+  if (!oldName || !newName || oldName === newName) return null;
+  return mutateSettingsMap("comboStrategies", (map) => {
+    if (!Object.prototype.hasOwnProperty.call(map, oldName)) return map;
+    const next = { ...map };
+    if (!Object.prototype.hasOwnProperty.call(next, newName)) {
+      next[newName] = next[oldName];
+    }
+    delete next[oldName];
+    return next;
+  });
+}
+
+/**
+ * Remove a deleted combo's id from settings.comboCardOrder (prevents stale ids).
+ */
+export async function removeComboFromCardOrder(comboId) {
+  if (!comboId) return null;
+  return mutateSettings((current) => {
+    const order = Array.isArray(current.comboCardOrder) ? current.comboCardOrder : [];
+    const next = order.filter((id) => id !== comboId);
+    if (next.length === order.length) return null;
+    return { comboCardOrder: next };
   });
 }
 

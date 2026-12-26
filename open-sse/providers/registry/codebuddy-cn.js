@@ -38,20 +38,18 @@ export default {
       sanitizeToolSchema: true,
     },
     headers: {
-      // 2026-12-09 对齐官方 CLI 2.190.0（npm @tencent-ai/codebuddy-code 2.190.0，
-      // 2026-12-07 发布；与 2.186.0 的包逐处比对）：UA 模板未变——buildUserAgent 仍是
-      // `${platform}/${platformVersion}` + `${productName}/${productVersion}`，
-      // platform=CLI、productName=CodeBuddy、platformVersion/productVersion 仍回退
-      // 包版本；X-IDE/X-Client/X-Product-Version 三头继续发，默认值回退链
-      // ideVersion→platformVersion→包版本不变。纯版本平移 2.186.0 → 2.190.0。
+      // 2026-12-21 对齐官方 CLI 2.191.3（npm @tencent-ai/codebuddy-code 2.191.3，
+      // 2026-12-15 发布；与 2.190.0 包实核）：productName 仍为 CodeBuddy，
+      // buildUserAgent 模板仍是 `${platform}/${platformVersion} ${productName}/${productVersion}`，
+      // X-IDE/X-Client/X-Product-Version 三头默认值不变。纯版本平移 2.190.0 → 2.191.3。
       // 2.190.0 新增 X-Channel-Type 头（仅 telemetry 带 channel 时发），我们不发。
-      "User-Agent": "CLI/2.190.0 CodeBuddy/2.190.0",
+      "User-Agent": "CLI/2.191.3 CodeBuddy/2.191.3",
       "X-Product": "SaaS",
       "X-IDE-Type": "CLI",
       "X-IDE-Name": "CLI",
-      "X-IDE-Version": "2.190.0",
-      "X-Client-Version": "2.190.0",
-      "X-Product-Version": "2.190.0",
+      "X-IDE-Version": "2.191.3",
+      "X-Client-Version": "2.191.3",
+      "X-Product-Version": "2.191.3",
       "x-requested-with": "XMLHttpRequest",
       "x-codebuddy-request": "1",
     },
@@ -90,6 +88,40 @@ export default {
   // GLM-5.4 首次带「订阅优先」；Hy4 flash 限免窗口续到 12-31（CN 卡面仍亮
   // 「限时免费」0.00x，截止日按国际版 tooltip「Nov 16-Dec 31」取同款窗口）；
   // Step-5 卡面不再带 -Preview 后缀（id 未变，仍未经现网复核）。
+  // 2026-12-22（第七版，用户三张 WorkBuddy **国内版**客户端截图）：CN 卡面本轮
+  // 逐项核对，除下述两处新增外，倍率与徽章均与本表现值一致（Hy4 0.29 / Hy4 flash
+  // 限时免费 0.00 / DeepSeek-V4.1-Flash 0.11 / MiniMax-M4 0.35 / GLM-5.4·5.3·5.3-Flash
+  // 订阅优先 / GLM-5.2 夜间折扣 / Space-Bunny 0.08 / MiniMax-M3.1-Flash 0.08 /
+  // Kimi-K3.1-Pro 订阅优先 0.97 / Kimi-K3 1.62 / Kimi-K2.8-Preview 订阅优先 0.77 /
+  // DeepSeek-V4-Pro 夜间折扣 0.51 / Step-5 0.33 / Xiaomi MiMo-V2.6-Pro 0.13）：
+  //   · 新增 MiniMax-M4-Highspeed（0.7x、无徽章）：id 按同族写法记
+  //     `minimax-m4-highspeed`（⚠️ 未经现网复核——卡面只给显示名）；能力落
+  //     capabilities 的 `*minimax-m4*` 家族（1M / 262144 / vision+video）。
+  //   · 新增 Qwen4-Max（0.53x、无徽章）：id `qwen4-max`（⚠️ 未经现网复核）；
+  //     能力落 `*qwen*max*` 通配族（1M / 65536 / vision）。
+  // 2026-12-23（第八版，用户一张 WorkBuddy **国内版**客户端截图 + 本机现网实拉）：
+  // CN 卡面新增 **Kimi-K3.2-Flash**（0.10x、无徽章），详情卡写「Kimi 首个 Flash
+  // 模型，主打速度、成本与性能的平衡，面向日常高频任务和低延迟场景」，卡片给出
+  // **消耗速度 0.10x 倍率 / 思考强度 高 / 上下文窗口 1M**。
+  // 现网实拉复核（NAS 真实凭据走 /v2/chat/completions）：id `kimi-k3.2-flash` 在
+  // 五个号上**全部 200 出字**；`kimi-k3.2` / `kimi-k3-2-flash` / `Kimi-K3.2-Flash`
+  // （大写）/ `kimi-k3.2-pro` / `kimi-k3.2-flash-highspeed` 一律 11102
+  // 「model service info not found」——所以正确拼写只有小写连字符的
+  // `kimi-k3.2-flash` 一种，且**没有 Pro / Highspeed 变体**。
+  // ⚠️ 0.10x 是 **CodeBuddy 积分卡面倍率**，不是 token 单价——token 官方价另见
+  // open-sse/providers/pricing.js 的 kimi-k3.2-flash 行（$0.30/$1.20 每 MTok）。
+  // 官方 API 平台尚未开放该模型（platform.moonshot.ai 文档：contact sales）。
+  // 2026-12-24（第九版，用户三张 WorkBuddy 客户端截图）：CN 卡面 Hy4 flash 已
+  // 升级为 **Hy4.1 flash**（new + 限时免费 0.00x），卡片文案「更轻量、更高效的
+  // 日常主力模型。适合日常办公等高频、规模化场景」，限免窗口「12月1日–1月31日，
+  // 每日赠送免费额度，订阅用户享更高配额。」。用户确认上游已将 hy4flash 自动
+  // 路由至 4.1（CN 与国际同步）；无凭据核查 @tencent-ai/codebuddy-code@2.191.6
+  // （2026-12-23 最新稳定版）：product*.json 未列 hy4-flash / hy4.1-flash（仅
+  // 含 hy4），dist/codebuddy.js 的 selectHy4Flash 查找运行时 id `"hy4flash"`
+  // （无连字符），包内无 hy4.1 字样。为兼容存量调用方（如 cbcn/hy4-flash），
+  // **保留 id `hy4-flash`** 原位升级显示名与限免窗（不新增未核实的 hy4.1-flash
+  // 目录行，也不改 models[0]）；capabilities / pricing 同步补齐 hy4flash 与
+  // hy4.1-flash 以覆盖透传调用。⚠️ 未经现网复核。
   models: [
     { id: "auto", name: "Auto" },
     // ⚠️ 命名口径：客户端卡片上的「300K / 1M / 960K」（上下文窗口档位）与 High /
@@ -112,7 +144,13 @@ export default {
     // hy4-preview 同型）；窗口结束前需现网复核回填原价。
     // 2026-12-09：限免窗口续期到 12-31（卡面仍 0.00x +「限时免费」）。CN 截图未截到
     // 截止日文案，按国际版同日同款 tooltip「Nov 16-Dec 31」取同窗；到期后需回填原价。
-    { id: "hy4-flash", name: "Hy4 flash", rateMultiplier: 0, promoFreeUntil: "2027-01-01T00:00:00+08:00", promoFreeNote: "每日赠送免费额度（11月16日-12月31日）" },
+    // 2026-12-22：CN 卡面 tooltip 截到「12月1日-12月31日，每日赠送免费额度，订阅用户
+    // 享更高配额」——窗口起点由 11-16 前移到 12-01（终点仍 12-31），note 按新文案改写。
+    // 2026-12-24：客户端升级显示为「Hy4.1 flash」（new + 限时免费 0.00x），限免窗口
+    // 延至 1月31日（「12月1日–1月31日，每日赠送免费额度，订阅用户享更高配额。」）。
+    // 用户确认上游 hy4flash 已自动路由至 4.1；保留 `hy4-flash` id 兼容存量调用方
+    // （未现网复核新 ID）。promoFreeUntil 取次日零点 2027-02-01T00:00:00+08:00。
+    { id: "hy4-flash", name: "Hy4.1 flash", rateMultiplier: 0, promoFreeUntil: "2027-02-01T00:00:00+08:00", promoFreeNote: "12月1日–1月31日，每日赠送免费额度，订阅用户享更高配额" },
     // Hy3：卡片文案「7月6日-11月15日，每日赠送免费额度」——是**每日赠送额度**，
     // 用完后按 0.05x 计费，不是整段免费。故带 promoFreeUntil 让 badge 在窗口内
     // 显示 free，同时保留 0.05x 作为原价；promoFreeNote 把「每日赠送」这层
@@ -140,10 +178,23 @@ export default {
     // MiniMax-M4 行（1M/262144、图片+视频、minimax 思考形状被本 provider 的 openai
     // transport 覆盖）；CN 网关 product-config 的窗口未取到，待凭据恢复后校准。
     { id: "minimax-m4", name: "MiniMax-M4", rateMultiplier: 0.35 },
+    // MiniMax-M4-Highspeed（2026-12-22 第七版 CN 卡面新见）：0.7x、无徽章。
+    // id 按同族小写惯例记 `minimax-m4-highspeed`（⚠️ 未经现网复核——卡面只给显示名；
+    // 官方文档口径的型号写法是 `MiniMax-M4-Highspeed`，两者大小写不同，命中
+    // capabilities 的 `*minimax-m4*` 家族通配（1M / 262144 / vision+video）。
+    { id: "minimax-m4-highspeed", name: "MiniMax-M4-Highspeed", rateMultiplier: 0.7 },
+    // Qwen4-Max（2026-12-22 第七版 CN 卡面新见）：0.53x、无徽章。id 记 `qwen4-max`
+    // （⚠️ 未经现网复核）；能力落 capabilities 的 `*qwen*max*` 通配族
+    // （1M / 65536 / vision）。
+    { id: "qwen4-max", name: "Qwen4-Max", rateMultiplier: 0.53 },
     // 2026-10-08 现网探测：hy5-preview / glm-5.4 / kimi-k2.7-code / muse-spark-1.3
     // 回 11102。minimax-m2.7 当日曾按「返回 200 且回显自身 id」短窗收录，
     // 2026-10-10 撤下——从不在服务端公布列表、倍率从未公布、使用量近乎零。
     { id: "kimi-k3.1-pro", name: "Kimi-K3.1-Pro", rateMultiplier: 0.97, subPriority: true },
+    // Kimi-K3.2-Flash（2026-12-23 第八版 CN 卡面新上）：0.10x、无徽章。
+    // 官方首个 Flash 模型（1M 上下文 / 思考强度 高）。现网实拉五个号全部 200
+    // 出字；同族其余拼写与 pro/highspeed 变体一律 11102，故 id 唯一确定。
+    { id: "kimi-k3.2-flash", name: "Kimi-K3.2-Flash", rateMultiplier: 0.1 },
     { id: "kimi-k3", name: "Kimi-K3", rateMultiplier: 1.62 },
     // 2026-10-08 积分页列出 Kimi-K2.8-Preview 0.77x，现网探测答 200（kimi-k2.8
     // 与 kimi-k2-8-preview 都是 11102，id 带 .8-preview）。国际线同样有该 id。
@@ -188,8 +239,8 @@ export default {
     stateUrl: "https://copilot.tencent.com/v2/plugin/auth/state",
     tokenUrl: "https://copilot.tencent.com/v2/plugin/auth/token",
     refreshUrl: "https://copilot.tencent.com/v2/plugin/auth/token/refresh",
-    // OAuth 轮询的 UA 与 transport 同步升到 2.190.0。
-    userAgent: "CLI/2.190.0 CodeBuddy/2.190.0",
+    // OAuth 轮询的 UA 与 transport 同步升到 2.191.3。
+    userAgent: "CLI/2.191.3 CodeBuddy/2.191.3",
     platform: "CLI",
     pollInterval: 5000,
   },

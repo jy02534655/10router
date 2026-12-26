@@ -28,15 +28,15 @@ export default {
     // CodeBuddy intl speaks the same unified OpenAI reasoning_effort shape as CN.
     thinkingFormat: "openai",
     headers: {
-      // 2026-12-09 对齐官方 CLI 2.190.0（与 CN 侧同一份包，逐处比对结论同 CN）：
-      // UA 模板与三个版本头默认值全部回退包版本，纯版本平移 2.186.0 → 2.190.0。
-      "User-Agent": "IDE/2.190.0 CodeBuddy/2.190.0",
+      // 2026-12-21 对齐官方 CLI 2.191.3（与 CN 侧同一份包，逐处核对结论同 CN）：
+      // UA 模板与三个版本头默认值全部回退包版本，纯版本平移 2.190.0 → 2.191.3。
+      "User-Agent": "IDE/2.191.3 CodeBuddy/2.191.3",
       "X-Product": "SaaS",
       "X-IDE-Type": "IDE",
       "X-IDE-Name": "IDE",
-      "X-IDE-Version": "2.190.0",
-      "X-Client-Version": "2.190.0",
-      "X-Product-Version": "2.190.0",
+      "X-IDE-Version": "2.191.3",
+      "X-Client-Version": "2.191.3",
+      "X-Product-Version": "2.191.3",
       "x-requested-with": "XMLHttpRequest",
       "x-codebuddy-request": "1",
     },
@@ -134,6 +134,36 @@ export default {
   //   与此前「先探测后收录」的口径不同——客户端选择器是目录权威来源，若某 id
   //   探测回 11102 再撤行。Deepseek-V4.1-Flash 卡面已变「Free now 0.00x」（本表
   //   仍 0.11x）：tooltip 未截到，是限免还是永久免费待确认后再改。
+  // 2026-12-22（第六版，用户四张 WorkBuddy **国际版**客户端截图）：本轮截图是
+  //   codebuddy.ai 一侧的模型清单（GPT/Grok/Gemini 家族在场）。按「两侧独立演化、
+  //   重叠 id 倍率一致」的既定口径对齐 intl：
+  //   · DeepSeek-V4.1-Flash 限免窗口确认（卡片文案「已更新至 V4.1-Flash-1214，
+  //     支持 1M 上下文窗口，原生多模态，12月1日-12月31日，限时免费使用」）：原价
+  //     0.11x 不动，promoFreeUntil 2027-01-01+08:00 表达窗口，promoFreeNote 写
+  //     明窗口口径（12-09 第五版悬而未决的「Free now」至此定性为限时免费，而非
+  //     永久免费）。同张卡面的「消耗速度 0.00x 倍率」是窗口内价格，非原价。
+  //   · 新增 GPT-6.3-Astra（4.34x，卡面带皇冠 = Pro Only）：proOnly + paidTier，
+  //     与 gpt-6.2-astra 同型。id 按命名惯例从卡面名转写（⚠️ 未经现网复核）。
+  //   · 新增 Qwen4-Max（0.53x、卡面无徽章）：id qwen4-max（⚠️ 未经现网复核）；
+  //     能力落 capabilities 的 `*qwen*max*` 通配族（1M / 65536 / vision）。
+  //   · Kimi-K3.1-Pro-Highspeed 卡面带皇冠（1.56x、置灰=需升级套餐）→ 该行
+  //     本已 proOnly + paidTier，不变。Kimi-K3.1-Pro 卡面**无皇冠**（0.97x，
+  //     文字正常色=人人可用）→ 摘掉 proOnly/paidTier（12-09 版按整族 Pro Only 记）。
+  //   · 预设档：卡面 Fast 0.15 / Max 1.33，与 intl 现有 presets 一致，不动。
+  //   · CN 侧（copilot.tencent.com）的截图另有差异，见 registry/codebuddy-cn.js。
+  // 2026-12-23（第七版，用户一张 WorkBuddy AI **国际版**客户端截图 + 本机现网实拉）：
+  // 国际版卡面同样新增 **Kimi-K3.2-Flash**（0.10x、无徽章，已打勾选中）——与 CN
+  // 侧同日同款同倍率。现网实拉复核见下方 kimi-k3.2-flash 行的注释。
+  // 2026-12-24（第八版，用户 WorkBuddy 国际版客户端截图）：卡面 Hy4 flash 已
+  // 升级为 **Hy4.1 flash**（new + 限时免费 0.00x），卡片文案「更轻量、更高效的
+  // 日常主力模型。适合日常办公等高频、规模化场景」，限免窗口「11月16日–1月31日，
+  // 每日赠送免费额度。订阅用户享更高配额。」（注意与 CN 侧 12月1日–1月31日起点
+  // 不同，两侧独立演化）。用户确认上游 hy4flash 已自动路由至 4.1；无凭据核查
+  // @tencent-ai/codebuddy-code@2.191.6（2026-12-23 最新稳定版）：product*.json
+  // 未列 hy4-flash / hy4.1-flash，dist/codebuddy.js 的 selectHy4Flash 查找运行
+  // 时 id `"hy4flash"`。保留 id `hy4-flash` 原位升级以兼容存量调用方（不新增未
+  // 核实的 hy4.1-flash 目录行，也不改 models[0]）；capabilities / pricing 同步
+  // 补齐 hy4flash 与 hy4.1-flash 覆盖透传调用。⚠️ 未经现网复核。
   models: [
     { id: "auto", name: "自动", rateMultiplier: 0.15 },
     // 2026-11-18 用户纠正（国际版客户端截图）：Hy4 与 Hy4 flash 是两个独立模型。
@@ -147,18 +177,29 @@ export default {
     // 暂记 0 交 promoFree 表达免费窗；窗口结束前需现网复核回填。
     // 2026-12-09：限免窗口续期，tooltip 原文「Nov 16-Dec 31: Receive a daily free
     // allowance. Subscribers enjoy higher quotas.」→ promoFreeUntil 11-30 → 12-31。
-    { id: "hy4-flash", name: "Hy4 flash", rateMultiplier: 0, promoFreeUntil: "2027-01-01T00:00:00+08:00", promoFreeNote: "Nov 16-Dec 31 每日赠送免费额度，订阅用户更高额度" },
+    // 2026-12-24：客户端升级显示为「Hy4.1 flash」（new + 限时免费 0.00x），限免窗口
+    // 延至 1月31日（「11月16日–1月31日，每日赠送免费额度。订阅用户享更高配额。」）。
+    // 用户确认上游 hy4flash 已自动路由至 4.1；保留 `hy4-flash` id 兼容存量调用方
+    // （未现网复核新 ID）。promoFreeUntil 取次日零点 2027-02-01T00:00:00+08:00。
+    { id: "hy4-flash", name: "Hy4.1 flash", rateMultiplier: 0, promoFreeUntil: "2027-02-01T00:00:00+08:00", promoFreeNote: "11月16日–1月31日，每日赠送免费额度。订阅用户享更高配额" },
     // MiniMax-M4（2026-12-09 第五版新上）：卡面 0.35x、无徽章。id 记小写 `minimax-m4`
     // （⚠️ 未现网复核）。能力走 canonical MiniMax-M4 行（1M/262144、图片+视频）。
     { id: "minimax-m4", name: "MiniMax-M4", rateMultiplier: 0.35 },
     // 2026-12-09 卡面已变「Free now」0.00x，但 tooltip 未截到——是限免窗口还是永久
     // 免费无法判断，故倍率仍记原价 0.11；确认后再改（见文件头第五版说明）。
-    { id: "deepseek-v4.1-flash", name: "Deepseek-V4.1-Flash", rateMultiplier: 0.11 },
+    // 2026-12-22（第六版，国际版截图）：卡片文案确认「已更新至 V4.1-Flash-1214，
+    // 支持 1M 上下文窗口，原生多模态，12月1日-12月31日，限时免费使用」→ 原价
+    // 0.11x 保留，限免窗口由 promoFreeUntil 表达（到期自动回落，不是永久免费）。
+    { id: "deepseek-v4.1-flash", name: "Deepseek-V4.1-Flash", rateMultiplier: 0.11, promoFreeUntil: "2027-01-01T00:00:00+08:00", promoFreeNote: "限时免费（12月1日-12月31日）" },
     // 「Pro Only」= 模型仅向 Pro 订阅开放，免费账号请求会被拒。这就是旧
     // paidTier（订阅锁）的后继语义 —— ModelRow 的锁徽章消费的是 paidTier
     // 字段，所以两处同真：proOnly 是客户端徽章的事实来源，paidTier 是渲染。
     // ⚠️ 可达性未经现网验证（无 Pro 账号），标记表达的是客户端公布的档位门槛。
     // 2026-12-09 第五版新增的三行（卡面 Pro Only，倍率直接取卡面，⚠️ id 未现网复核）。
+    // 2026-12-22（第六版，国际版截图）：GPT-6.3-Astra（4.34x、卡面带皇冠 =
+    // Pro Only）→ 首次登记。比肩 gpt-6.2-astra（同倍率 4.34、同型 proOnly +
+    // paidTier）。id 按命名惯例从卡面名转写（⚠️ 未经现网复核）。
+    { id: "gpt-6.3-astra", name: "GPT-6.3-Astra", rateMultiplier: 4.34, proOnly: true, paidTier: true },
     { id: "gpt-6.2-astra", name: "GPT-6.2-Astra", rateMultiplier: 4.34, proOnly: true, paidTier: true },
     { id: "gpt-6-astra", name: "GPT-6-Astra", rateMultiplier: 6.67, proOnly: true, paidTier: true },
     { id: "gpt-6.2-sol", name: "GPT-6.2-Sol", rateMultiplier: 1.09, proOnly: true, paidTier: true },
@@ -179,10 +220,33 @@ export default {
     { id: "glm-5.4", name: "GLM-5.4", rateMultiplier: 0.69 },
     { id: "glm-5.3", name: "GLM-5.3", rateMultiplier: 0.69 },
     { id: "glm-5.3-flash", name: "GLM-5.3-Flash", rateMultiplier: 0.08 },
-    { id: "kimi-k3.1-pro", name: "Kimi-K3.1-Pro", rateMultiplier: 0.97, proOnly: true, paidTier: true },
+    // 2026-12-22（第六版，国际版截图）：Kimi-K3.1-Pro 卡面无皇冠、文字正常色
+    // （0.97x，人人可用）→ **摘掉 proOnly/paidTier**（12-09 版按整族 Pro Only 记，
+    // 本轮卡面证明只有 -Highspeed 带皇冠）。
+    { id: "kimi-k3.1-pro", name: "Kimi-K3.1-Pro", rateMultiplier: 0.97 },
+    // Kimi-K3.2-Flash（2026-12-23 国际版客户端截图新见，0.10x、卡面无徽章）：
+    // Kimi 官方首个 Flash 模型。现网实拉复核（NAS 真实凭据走
+    // https://www.codebuddy.ai/v2/chat/completions，**首条必须是 system** 否则
+    // 11128）：`kimi-k3.2-flash` 在两个可用号上 200 出字；`kimi-k3.2` /
+    // `kimi-k3-2-flash` / `Kimi-K3.2-Flash`（大写）/ `kimi-k3.2-pro` /
+    // `kimi-k3.2-flash-highspeed` 一律 11102。另三个号回 11140
+    // 「request illegal」——**对照模型 kimi-k3 / kimi-k3.1-pro 同样红**，是账号
+    // 级问题（套餐/令牌），不是模型级，故不据此下架。
+    // ⚠️ 0.10x 是 CodeBuddy 积分卡面倍率，不是 token 单价。
+    // 2026-12-24 补充限免窗（国际版 12-24 截图见礼物图标 0.00x；公开报道
+    // findgoodai / toolai / AI Promo Now 交叉证实 WorkBuddy International 活动期为
+    // 2026年12月23日–12月26日零积分限时体验，原价 0.10x 保留、到期自动回落）。
+    // CN 侧截图仍为 0.10x 无限免，两侧独立演化。⚠️ 具体截止小时/时区未获 X 原帖
+    // 一手核实，按仓库既有约定取次日零点 2026-12-27T00:00:00+08:00。
+    { id: "kimi-k3.2-flash", name: "Kimi-K3.2-Flash", rateMultiplier: 0.1, promoFreeUntil: "2026-12-27T00:00:00+08:00", promoFreeNote: "12月23日–12月26日限时免费（WorkBuddy 国际版）" },
     // 完整拼写由客户端 tooltip 印证（Kimi-K3.1-Pro-Highspeed，卡面 1.56x）。
+    // 卡面带皇冠且文字置灰（需升级套餐）→ proOnly + paidTier 不变。
     { id: "kimi-k3.1-pro-highspeed", name: "Kimi-K3.1-Pro-Highspeed", rateMultiplier: 1.56, proOnly: true, paidTier: true },
     { id: "kimi-k3", name: "Kimi-K3", rateMultiplier: 1.62 },
+    // Qwen4-Max（2026-12-22 国际版截图新见，0.53x、卡面无徽章）：id 按同族小写惯例
+    // 记 `qwen4-max`（⚠️ 未经现网复核——卡面只给显示名）；能力落 capabilities 的
+    // `*qwen*max*` 通配族（1M / 65536 / vision）。
+    { id: "qwen4-max", name: "Qwen4-Max", rateMultiplier: 0.53 },
     // Step-5（2026-12-09 第五版新上）：卡面 0.33x、无徽章。id 记 `step-5-preview`
     // （⚠️ 未现网复核；CN 侧同款 id 此前在免费号上 17 种拼写全 11102）。
     { id: "step-5-preview", name: "Step-5", rateMultiplier: 0.33 },
@@ -200,8 +264,8 @@ export default {
     stateUrl: "https://www.codebuddy.ai/v2/plugin/auth/state",
     tokenUrl: "https://www.codebuddy.ai/v2/plugin/auth/token",
     refreshUrl: "https://www.codebuddy.ai/v2/plugin/auth/token/refresh",
-    // OAuth 轮询的 UA 与 transport 同步升到 2.190.0。
-    userAgent: "IDE/2.190.0 CodeBuddy/2.190.0",
+    // OAuth 轮询的 UA 与 transport 同步升到 2.191.3。
+    userAgent: "IDE/2.191.3 CodeBuddy/2.191.3",
     platform: "ide",
     pollInterval: 5000,
   },

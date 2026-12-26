@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import Card from "@/shared/components/Card";
 import { fmtCost } from "@/shared/utils/currency";
+import { formatFamilyLabel } from "@/shared/utils/modelFamily";
 
 const fmtTokens = (n) => {
   if (n >= 1000000000) return `${(n / 1000000000).toFixed(1)}B`;
@@ -65,11 +66,11 @@ export default function UsageChart({ period = "7d" }) {
     return Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
   }, [data]);
 
-  // Display cap: at most 6 series in BOTH the chart and the header legend, so
-  // every plotted color has a named entry and nothing is silently unexplained.
-  // "other" (the aggregate) always keeps one slot; the dropped tail is folded
-  // back into it client-side so the plotted totals still match the data.
-  const MAX_LEGEND_SERIES = 6;
+  // Display cap: at most 8 series (top 7 named families + "other"), matching
+  // server-side finalizeModelBuckets(..., 7) and the 8 --chart-* theme slots
+  // so rank 6–7 families (e.g. Kimi with fewer tokens) are not silently
+  // folded back into "other" client-side.
+  const MAX_LEGEND_SERIES = 8;
   const displayedFamilies = useMemo(() => {
     const hasOther = modelFamilies.includes("other");
     const named = modelFamilies.filter((f) => f !== "other");
@@ -153,7 +154,7 @@ export default function UsageChart({ period = "7d" }) {
                   className="inline-block size-1.5 shrink-0 rounded-full"
                   style={{ backgroundColor: familyColor(f, i) }}
                 />
-                {f}
+                {formatFamilyLabel(f)}
               </span>
             ))}
           </div>
@@ -199,7 +200,7 @@ export default function UsageChart({ period = "7d" }) {
                 borderRadius: "8px",
                 fontSize: "12px",
               }}
-              formatter={(value, name) => [fmtTokens(value), name]}
+              formatter={(value, name) => [fmtTokens(value), formatFamilyLabel(name)]}
               itemSorter={(item) => -(Number(item.value) || 0)}
             />
             {/* Legend lives in the header row (see above) — no <Legend> here. */}

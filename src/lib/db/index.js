@@ -12,7 +12,9 @@ import {
 
 // Settings
 export {
-  getSettings, updateSettings, mutateSettingsMap, setProviderStrategyOverride,
+  getSettings, updateSettings, mutateSettingsMap,
+  setProviderStrategyOverride,
+  setComboStrategyOverride, renameComboStrategyKey, removeComboFromCardOrder,
   isCloudEnabled, getCloudUrl, exportSettings,
   getChannelBlock, setChannelBlock, clearChannelBlock,
 } from "./repos/settingsRepo.js";

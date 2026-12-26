@@ -602,7 +602,12 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
       ),
       log,
       comboName: modelStr,
-      comboStrategy,
+      body,
+      fallbackModels: comboModels,
+      settings,
+      clientRawRequest,
+      request,
+      apiKey,
       routingIdentity,
       comboStickyLimit,
       comboStickyWindowMinutes,
@@ -756,7 +761,8 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
 async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, { inferFallback = true, requestedModel = null, comboSeat = false, comboLastSeat = false, comboAttemptIndex = 0, routingIdentity = null, comboLegLabel = null, decisionElapsedMs = 0 } = {}) {
   const modelInfo = await getModelInfo(modelStr, { inferFallback });
 
-  // If provider is null, this might be a combo name - check and handle
+  // If provider is null, this might be a combo name - route through the SAME
+  // unified dispatcher (fixes nested router drop & adds cycle/depth protection).
   if (!modelInfo.provider) {
     const comboModels = await getComboModels(modelStr);
     if (comboModels) {
@@ -856,7 +862,12 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         ),
         log,
         comboName: modelStr,
-        comboStrategy,
+        body,
+        fallbackModels: comboModels,
+        settings: chatSettings,
+        clientRawRequest,
+        request,
+        apiKey,
         routingIdentity,
         comboStickyLimit,
         comboStickyWindowMinutes,
@@ -1074,6 +1085,9 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       pxpipeTransform: chatSettings.pxpipeEnabled ? await getPxpipeTransform() : null,
       onPxpipeEvent: appendPxpipeEvent,
       providerThinking,
+      // 11128 redacted request-shape diagnostic (settings toggle, hot-switchable;
+      // env DEBUG_CB_REQUEST_SHAPE=1 also works — see cbRequestShape.js).
+      debugCbRequestShape: !!chatSettings.debugCbRequestShape,
       // #176: this walk is one SEAT of a combo — probe on the short budget, skip
       // the in-executor transport ladder, and let a no-answer failure be flagged.
       comboProbe: comboSeat,

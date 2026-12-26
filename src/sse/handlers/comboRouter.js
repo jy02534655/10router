@@ -15,6 +15,7 @@ import { handleSystemoneCore } from "open-sse/handlers/systemoneCore.js";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 import { inspectModelRateLimits } from "open-sse/services/modelRateLimitCooldown.js";
+import { filterDisabledComboModels } from "open-sse/services/combo.js";
 import {
   buildRouterDecisionPayload,
   parseRouterDecisionResult,
@@ -274,7 +275,7 @@ const HEALTH_MIN_REQUESTS = (() => {
   // 合法正整数使用环境值，否则默认 5。
   return Number.isFinite(raw) && raw > 0 ? raw : 5;
 })();
-async function resolveMemberHealth(candidates) {
+async function resolveMemberHealth() {
   if (Date.now() - healthCache.at < HEALTH_TTL_MS) return healthCache.byKey;
   try {
     const { getUsageDashboard } = await import("../../lib/usageDb.js");
@@ -326,9 +327,38 @@ export function runRouterDecision(opts) {
   return withDecisionTimeout(decisionOnce(opts, state), state, opts?.logTag || "COMBO");
 }
 
-async function decisionOnce({ routerModel, body, candidates, logTag = "COMBO", apiKey = null, endpoint = "/v1/chat/completions" }, state = { abandoned: false }) {
+// Diagnostic entry: returns the picked member plus confidence metadata without
+// altering routing behavior (used by POST /api/combos/[id]/diagnose).
+export function runRouterDecisionWithMeta(opts) {
+  const state = { abandoned: false };
+  return withDecisionTimeout(decisionOnce({ ...opts, includeMeta: true }, state), state, opts?.logTag || "COMBO");
+}
+
+async function decisionOnce({
+  routerModel,
+  body,
+  candidates,
+  logTag = "COMBO",
+  apiKey = null,
+  endpoint = "/v1/chat/completions",
+  disabledModels = null,
+  globalDisabledByProvider = null,
+  requiredCapabilities = null,
+  includeMeta = false,
+}, state = { abandoned: false }) {
   try {
-    if (!routerModel || !candidates?.length) return null;
+    if (!routerModel) {
+      log.warn(logTag, "router: no routerModel configured, using fallback order");
+      return null;
+    }
+    const deduped = [...new Set((Array.isArray(candidates) ? candidates : []).filter((c) => typeof c === "string" && c.trim()))];
+    const effectiveCandidates = (disabledModels || globalDisabledByProvider)
+      ? filterDisabledComboModels(deduped, disabledModels, globalDisabledByProvider)
+      : deduped;
+    if (!effectiveCandidates.length) {
+      log.warn(logTag, "router: empty candidate list after filtering, using fallback order");
+      return null;
+    }
 
     const modelInfo = await getModelInfo(routerModel);
     if (!modelInfo?.provider) {
@@ -336,17 +366,24 @@ async function decisionOnce({ routerModel, body, candidates, logTag = "COMBO", a
       return null;
     }
 
-    // Resolve per-member cards before building the payload (async here, the
-    // builder stays a pure sync function over the resolver result). Live 7d
-    // health rides along on each card when this instance has traffic for it.
-    const healthByKey = await resolveMemberHealth(candidates);
+    // Resolve per-member cards in parallel before building the payload (async
+    // here, the builder stays a pure sync function over the resolver result).
+    // Live 7d health rides along on each card when this instance has traffic.
+    const [healthByKey, cards] = await Promise.all([
+      resolveMemberHealth(),
+      Promise.all(effectiveCandidates.map(async (m) => [m, (await resolveMemberCaps(m)) || {}])),
+    ]);
     const capsMap = new Map();
-    for (const m of candidates) {
-      const card = (await resolveMemberCaps(m)) || {};
+    for (const [m, card] of cards) {
       const health = card.provider ? healthByKey.get(`${card.provider}|${card.model}`) : null;
       capsMap.set(m, health ? { ...card, ...health } : card);
     }
-    const payload = buildRouterDecisionPayload(body, candidates, (id) => capsMap.get(id) || null);
+    const payload = buildRouterDecisionPayload(
+      body,
+      effectiveCandidates,
+      (id) => capsMap.get(id) || null,
+      { requiredCapabilities },
+    );
     const decisionBody = { ...payload, model: `${modelInfo.provider}/${modelInfo.model}` };
 
     const credentials = await getProviderCredentials(modelInfo.provider, new Set(), modelInfo.model);
@@ -399,7 +436,7 @@ async function decisionOnce({ routerModel, body, candidates, logTag = "COMBO", a
     }
 
     const picked = parseRouterDecisionResult(decisionJson);
-    const guarded = guardRouterPick(picked, candidates);
+    const guarded = guardRouterPick(picked, effectiveCandidates);
     if (!guarded) {
       log.warn(logTag, `router: decision picked '${picked ?? "(unparsable)"}' outside the candidate set, using fallback order`);
       return null;
@@ -419,8 +456,8 @@ async function decisionOnce({ routerModel, body, candidates, logTag = "COMBO", a
       }
       if (parts.length) detail = ` (${parts.join(", ")})`;
     }
-    log.info(logTag, `router: ${routerModel} → ${guarded} of ${candidates.length} candidates${detail}`);
-    return guarded;
+    log.info(logTag, `router: ${routerModel} → ${guarded} of ${effectiveCandidates.length} candidates${detail}`);
+    return includeMeta ? { picked: guarded, meta, candidateCount: effectiveCandidates.length } : guarded;
   } catch (e) {
     // Router is advisory — swallow everything (including JSON read failures).
     // 已放弃的决策不再输出迟到错误日志，避免与 degraded 日志重复。

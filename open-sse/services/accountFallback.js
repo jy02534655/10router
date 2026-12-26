@@ -1,4 +1,5 @@
-import { ERROR_RULES, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS, CHANNEL_BLOCK_MS, CHANNEL_BLOCK_ESCALATE_WINDOW_MS, MAX_RATE_LIMIT_COOLDOWN_MS, MAX_QUOTA_COOLDOWN_MS, REALNAME_GATE_RE, REALNAME_HINT, REALNAME_HINT_GENERIC, ACCESS_POLICY_403_RE, ACCESS_POLICY_403_HINT } from "../config/errorConfig.js";
+import { ERROR_RULES, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS, CHANNEL_BLOCK_MS, CHANNEL_BLOCK_ESCALATE_WINDOW_MS, MAX_RATE_LIMIT_COOLDOWN_MS, MAX_QUOTA_COOLDOWN_MS, REALNAME_GATE_RE, REALNAME_HINT, REALNAME_HINT_GENERIC, ACCESS_POLICY_403_RE, ACCESS_POLICY_403_HINT, CODEBUDDY_ACCOUNT_BLOCK_CODE } from "../config/errorConfig.js";
+import { extractResetDelayMs } from "../utils/quotaResetTime.js";
 
 // 4xx statuses that DO describe the credential / the account's standing, so they
 // keep their cooldown rules. Everything else in 400–499 describes the request
@@ -7,6 +8,14 @@ import { ERROR_RULES, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS, CHANNEL_BLOCK_MS, C
 // 404 is included: an unavailable model on this account is account-scoped here,
 // matching the ERROR_RULES entry that already handled it before this list existed.
 const ACCOUNT_SCOPED_4XX = new Set([401, 402, 403, 404, 429]);
+
+// Non-account 4xx statuses that indicate THIS member cannot accept the request
+// (format/content negotiation, payload size, unsupported media/entity), while
+// another combo member very often can. Keep shouldFallback:false / cooldownMs:0
+// at the account layer (healthy credential must never be evicted), and emit
+// switchMember:true so combos continue down the fallback chain.
+// Deliberately excludes bare 400/405/409 so malformed syntax stays fast-fail.
+const MEMBER_INCOMPATIBLE_4XX = new Set([406, 413, 415, 422]);
 
 // Upstream wordings for "this request does not fit this model's window" — a 413
 // or an overflow-worded 400. The credential is healthy and another combo member
@@ -17,6 +26,12 @@ const ACCOUNT_SCOPED_4XX = new Set([401, 402, 403, 404, 429]);
 // codebuddy-cn "prompt is too long" (400), dumate "input token limit" (400),
 // plus the two long-standing OpenAI/Anthropic spellings.
 const CONTEXT_OVERFLOW_RE = /request entity too large|payload too large|prompt is too long|input token limit|maximum context length|context(?:_length)?_exceeded|上下文超限|上下文过长|提示词过长/i;
+
+// Upstream wordings for "this member/model rejects this request shape or identity"
+// (e.g. 406 model_not_supported, AutoClaw 2.x prompt gate, unsupported modality/param
+// returned as 400). Deliberately narrow so generic "invalid request body" stays
+// non-switching.
+const MEMBER_INCOMPATIBLE_RE = /model[_\s-]*not[_\s-]*supported|not\s+supported\s+(?:for|by)\s+this\s+model|unsupported\s+model|does\s+not\s+support\s+(?:this|the)\s+(?:model|request|parameter|message|system|content|image|vision|audio|video|pdf|tool|function)|content[_\s-]*type[_\s-]*not[_\s-]*supported|media[_\s-]*type[_\s-]*not[_\s-]*supported|unsupported[_\s-]*media[_\s-]*type|不支持该模型|不支持此模型|模型不支持/i;
 
 /**
  * Calculate exponential backoff cooldown for rate limits (429)
@@ -70,9 +85,12 @@ export function googleDurationToSeconds(str) {
 
 /**
  * Extract the quota-window reset duration from an upstream error payload.
+ *
+ * @param {string} text
+ * @param {{ now?: number }} [options] - `now` is for tests (defaults to Date.now()).
  * @returns {number|null} milliseconds until the quota resets, or null
  */
-export function extractQuotaResetMs(text) {
+export function extractQuotaResetMs(text, options = {}) {
   const s = typeof text === "string" ? text : "";
   if (!s) return null;
   const delay = /"quotaResetDelay"\s*:\s*"([^"]+)"/.exec(s)
@@ -91,6 +109,14 @@ export function extractQuotaResetMs(text) {
       if (ms > 0) return ms;
     }
   }
+  // "…your usage will reset at 2026-12-22 23:36:08 UTC+8"（CodeBuddy INTL 转发
+  // Google 模型）/ "…请于 2026-09-28 14:30:00 后重试"（CodeBuddy CN 6004）：
+  // 上游直接给了重置墙钟，和 Google 的 quotaResetDelay 是同一类「真实窗口
+  // 时钟」——同样不能被 30min 的普通限流提示帽截断（否则锁一到期就立刻再撞
+  // 429，每 30 分钟一次的死循环）。UTC 裸写按 +00:00、UTC-5 按 -05:00。
+  // 必须排在 delay 之后：带 quotaResetDelay 的 payload 仍以它为准。
+  const clockMs = extractResetDelayMs(s, { now: options.now ?? Date.now() });
+  if (clockMs !== null) return clockMs;
   return null;
 }
 
@@ -120,6 +146,50 @@ function backoffCooldown(errorText, backoffLevel) {
 }
 
 /**
+ * Whether an upstream error is an account-level business risk-control block
+ * (not an auth expiry): the access token is fine, refreshing it is pointless
+ * and the request should go straight to fallback/next account.
+ *
+ * Currently CodeBuddy 11140 (HTTP 403 `{"code":11140,"msg":"request illegal"}`):
+ * the upstream flags one account across every model and request shape while
+ * sibling accounts keep answering 200. A 401 is never treated as a business
+ * block even if the body mentions the code — a genuine token expiry must still
+ * get its refresh retry.
+ *
+ * @param {number} status - HTTP status code from upstream
+ * @param {string} errorText - Error message text
+ * @returns {boolean}
+ */
+export function isAccountRiskControlError(status, errorText) {
+  if (status !== 403) return false;
+  const s = typeof errorText === "string" ? errorText : errorText ? JSON.stringify(errorText) : "";
+  return s.includes(CODEBUDDY_ACCOUNT_BLOCK_CODE);
+}
+
+/**
+ * Whether an upstream error is the CodeBuddy 11128 channel-level security
+ * policy rejection ("Illegal API invocation from an unapproved channel", or the
+ * intl conversation-header gate wording). 11128 is an HTTP 400 business code;
+ * 403 [11140] shares the "request illegal" wording and is NOT 11128.
+ *
+ * Used only by the opt-in DEBUG_CB_REQUEST_SHAPE diagnostic, never for
+ * classification (ERROR_RULES remains the single source of truth).
+ *
+ * @param {number} status - HTTP status code from upstream
+ * @param {string} errorText - Error message text
+ * @returns {boolean}
+ */
+export function isCodeBuddy11128(status, errorText) {
+  if (status !== 400) return false;
+  const s = typeof errorText === "string" ? errorText : errorText ? JSON.stringify(errorText) : "";
+  const lower = s.toLowerCase();
+  if (!lower.includes("11128") && !lower.includes("unapproved channel") && !lower.includes("illegal api invocation")) {
+    return false;
+  }
+  return !lower.includes("11140");
+}
+
+/**
  * Check if error should trigger account fallback (switch to next account)
  * Config-driven: matches ERROR_RULES top-to-bottom (text rules first, then status)
  * @param {number} status - HTTP status code
@@ -135,6 +205,9 @@ function backoffCooldown(errorText, backoffLevel) {
  *   `channelScope: true` means the error describes the CHANNEL, not this account —
  *   the caller must NOT walk to sibling accounts (that burst is itself what the
  *   upstream policy reacts to); it should cool the whole provider down instead.
+ *   `accountScope: true` means the failure blocks every model on the account.
+ *   `riskControl: true` means an account risk-control lock: the account is parked
+ *   for a long cooldown and the background probe owns the single recovery test.
  */
 export function checkFallbackError(status, errorText, backoffLevel = 0, provider = null) {
   const lowerError = errorText
@@ -145,54 +218,53 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
     if (rule.provider && rule.provider !== provider) continue;
     // Text-based rule: match substring in error message
     if (rule.text && lowerError && lowerError.includes(rule.text)) {
+      if (rule.excludeText && lowerError.includes(rule.excludeText)) continue;
+      const flags = { channelScope: !!rule.channelScope, accountScope: !!rule.accountScope, riskControl: !!rule.riskControl };
+      const accountAction = flags.channelScope ? "channelBlock" : "cooldown";
+      const comboAction = flags.channelScope ? "channelBlock" : "retry";
       if (rule.backoff) {
         const newLevel = Math.min(backoffLevel + 1, BACKOFF_CONFIG.maxLevel);
-        return { shouldFallback: true, cooldownMs: backoffCooldown(lowerError, backoffLevel), newBackoffLevel: newLevel, channelScope: !!rule.channelScope };
+        return { shouldFallback: true, cooldownMs: backoffCooldown(lowerError, backoffLevel), newBackoffLevel: newLevel, ...flags, accountAction, comboAction };
       }
-      return { shouldFallback: true, cooldownMs: rule.cooldownMs, channelScope: !!rule.channelScope };
+      return { shouldFallback: true, cooldownMs: rule.cooldownMs, ...flags, accountAction, comboAction };
     }
 
     // Status-based rule: match HTTP status code
     if (rule.status && rule.status === status) {
+      const flags = { channelScope: !!rule.channelScope, accountScope: !!rule.accountScope, riskControl: !!rule.riskControl };
+      const accountAction = flags.channelScope ? "channelBlock" : "cooldown";
+      const comboAction = flags.channelScope ? "channelBlock" : "retry";
       if (rule.backoff) {
         const newLevel = Math.min(backoffLevel + 1, BACKOFF_CONFIG.maxLevel);
         // Respect an explicit "请约 N 秒后重试" in the body — plain exponential
         // backoff starting at 2s re-hits an upstream that asked for 23s.
-        return { shouldFallback: true, cooldownMs: backoffCooldown(lowerError, backoffLevel), newBackoffLevel: newLevel, channelScope: !!rule.channelScope };
+        return { shouldFallback: true, cooldownMs: backoffCooldown(lowerError, backoffLevel), newBackoffLevel: newLevel, ...flags, accountAction, comboAction };
       }
-      return { shouldFallback: true, cooldownMs: rule.cooldownMs, channelScope: !!rule.channelScope };
+      return { shouldFallback: true, cooldownMs: rule.cooldownMs, ...flags, accountAction, comboAction };
     }
   }
 
-  // Volume / context overflow (issue #187): this member of a combo cannot hold
-  // the request, but sibling members with larger windows can — meoo 413 at
-  // member 3/6 while dumate (1M window) never got tried. Same request-scoped
-  // account semantics as the branch below (no cooldown), plus a switchMember
-  // hint the combo loop reads. Text rules above (CodeBuddy 11133 / extreme-size)
-  // still win before this branch.
+  // Volume / context overflow (issue #187) & member-incompatible 4xx
+  // (406/413/415/422 or explicit model_not_supported / unsupported-modality
+  // wording): this member of a combo cannot serve the request, while sibling
+  // members can. Same request-scoped account semantics (no cooldown, healthy
+  // credential stays in rotation), plus a switchMember hint for the combo loop.
+  // Text rules above still win before this branch.
   if (status >= 400 && status < 500 && !ACCOUNT_SCOPED_4XX.has(status) &&
-      (status === 413 || CONTEXT_OVERFLOW_RE.test(lowerError))) {
-    return { shouldFallback: false, cooldownMs: 0, channelScope: false, switchMember: true };
+      (MEMBER_INCOMPATIBLE_4XX.has(status) || CONTEXT_OVERFLOW_RE.test(lowerError) || MEMBER_INCOMPATIBLE_RE.test(lowerError))) {
+    return { shouldFallback: false, cooldownMs: 0, channelScope: false, switchMember: true, accountAction: "none", comboAction: "switchMember" };
   }
 
   // Request-scoped client errors that matched no rule above: a 400 caused by the
-  // request itself (context overflow, malformed body, unsupported parameter) says
-  // nothing about the credential, so cooling the account down only removes a
-  // healthy connection from rotation. With a single connection it is worse: every
-  // later request in the window fails with a copy of this very error
-  // ("all 1 accounts locked for <model> | lastError=[400]: ..."), which hides the
-  // real cause from the caller and makes unrelated sessions look like they hit the
-  // same limit. Hand the upstream error back for this request instead.
-  //
-  // Account-scoped statuses keep their rules above (401/402/403/404/429); the text
-  // rules above still win for rate-limit / quota / capacity wording, so this only
-  // catches bodies that described the request and nothing else.
+  // request itself (malformed body, unsupported parameter) says nothing about
+  // the credential, so cooling the account down only removes a healthy
+  // connection from rotation. Hand the upstream error back for this request.
   if (status >= 400 && status < 500 && !ACCOUNT_SCOPED_4XX.has(status)) {
-    return { shouldFallback: false, cooldownMs: 0, channelScope: false };
+    return { shouldFallback: false, cooldownMs: 0, channelScope: false, accountAction: "none", comboAction: "abort" };
   }
 
   // Default: transient cooldown for any unmatched error
-  return { shouldFallback: true, cooldownMs: TRANSIENT_COOLDOWN_MS, channelScope: false };
+  return { shouldFallback: true, cooldownMs: TRANSIENT_COOLDOWN_MS, channelScope: false, accountAction: "cooldown", comboAction: "retry" };
 }
 
 /**
@@ -319,6 +391,30 @@ export function buildClearModelLocksUpdate(connection) {
     if (key.startsWith(MODEL_LOCK_PREFIX)) cleared[key] = null;
   }
   return cleared;
+}
+
+// ─── Risk-control recovery metadata ──────────────────────────────────────────
+// Stored on the connection alongside the account-wide lock so the background
+// recovery probe can tell when its next single check is due and keep diagnostics.
+export const RISK_CONTROL_NEXT_PROBE_FIELD = "riskControlNextProbeAt";
+export const RISK_CONTROL_FLAGGED_AT_FIELD = "riskControlFlaggedAt";
+export const RISK_CONTROL_LAST_PROBE_AT_FIELD = "riskControlLastProbeAt";
+export const RISK_CONTROL_LAST_PROBE_ERROR_FIELD = "riskControlLastProbeError";
+
+export const RISK_CONTROL_CLEAR_FIELDS = {
+  [RISK_CONTROL_NEXT_PROBE_FIELD]: null,
+  [RISK_CONTROL_FLAGGED_AT_FIELD]: null,
+  [RISK_CONTROL_LAST_PROBE_AT_FIELD]: null,
+  [RISK_CONTROL_LAST_PROBE_ERROR_FIELD]: null,
+};
+
+/** Whether a connection is parked by the risk-control recovery scheduler. */
+export function isRiskControlLocked(connection) {
+  if (!connection) return false;
+  return Boolean(
+    connection[RISK_CONTROL_NEXT_PROBE_FIELD]
+    || connection[RISK_CONTROL_FLAGGED_AT_FIELD]
+  );
 }
 
 // ─── Needs re-auth (dead refresh token) ───────────────────────────────────────
@@ -581,6 +677,24 @@ export function withRealnameHint(message, provider) {
 export function withAccessPolicyHint(message) {
   if (!ACCESS_POLICY_403_RE.test(message)) return message;
   return `${message}\n\n提示：${ACCESS_POLICY_403_HINT}`;
+}
+
+// ─── CodeBuddy 11140 账号级风控提示 ─────────────────────────────────────────
+// 403 [11140] request illegal 是上游按**账号**标记的整渠道拦截：该账号任意
+// 模型/请求形态持续 403，sibling 账号照常 200。它既不是额度问题（不要充值），
+// 也不是 token 过期（不要重登），且只有被标记的那一个号需要停用。文案只对
+// 带 11140 码的 403 追加；其它消息逐字节透传。
+export const ACCOUNT_BLOCK_11140_HINT =
+  "该账号已被上游风控标记（403 [11140] request illegal）：此账号在当前渠道的调用会被持续拒绝，与请求形态、模型、token 有效性无关，也不是额度不足。" +
+  "10Router 已只冷却该账号并自动换用同渠道其它健康账号；建议在后台停用或移除这个连接，其余账号不受影响。";
+
+export function withAccountBlockHint(message, statusCode) {
+  const s = typeof message === "string" ? message : "";
+  if (!s.includes(CODEBUDDY_ACCOUNT_BLOCK_CODE)) return message;
+  // Only a real 403 is a risk-control block; a 401 whose body happens to
+  // mention the code is still an auth failure.
+  if (statusCode !== undefined && statusCode !== 403) return message;
+  return `${message}\n\n提示：${ACCOUNT_BLOCK_11140_HINT}`;
 }
 
 // ─── Google 免费层 0 配额模型 ──────────────────────────────────────────────

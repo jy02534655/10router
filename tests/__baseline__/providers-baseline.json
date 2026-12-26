@@ -74,7 +74,7 @@
     "format": "antigravity",
     "strictProxy": true,
     "headers": {
-      "User-Agent": "antigravity/ide/2.32.1 darwin/arm64"
+      "User-Agent": "antigravity/ide/2.42.0 darwin/arm64"
     },
     "retry": {
       "429": {
@@ -187,7 +187,7 @@
       "Anthropic-Version": "2023-06-01",
       "Anthropic-Beta": "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05,advanced-tool-use-2025-11-20,effort-2025-11-24,structured-outputs-2025-12-15,fast-mode-2026-02-01,redact-thinking-2026-02-12,token-efficient-tools-2026-03-28",
       "Anthropic-Dangerous-Direct-Browser-Access": "true",
-      "User-Agent": "claude-cli/2.1.322 (external, sdk-cli)",
+      "User-Agent": "claude-cli/2.1.353 (external, sdk-cli)",
       "X-App": "cli",
       "X-Stainless-Helper-Method": "stream",
       "X-Stainless-Retry-Count": "0",
@@ -271,13 +271,13 @@
       "sanitizeToolSchema": true
     },
     "headers": {
-      "User-Agent": "CLI/2.190.0 CodeBuddy/2.190.0",
+      "User-Agent": "CLI/2.191.3 CodeBuddy/2.191.3",
       "X-Product": "SaaS",
       "X-IDE-Type": "CLI",
       "X-IDE-Name": "CLI",
-      "X-IDE-Version": "2.190.0",
-      "X-Client-Version": "2.190.0",
-      "X-Product-Version": "2.190.0",
+      "X-IDE-Version": "2.191.3",
+      "X-Client-Version": "2.191.3",
+      "X-Product-Version": "2.191.3",
       "x-requested-with": "XMLHttpRequest",
       "x-codebuddy-request": "1"
     },
@@ -297,13 +297,13 @@
     "forceStream": true,
     "thinkingFormat": "openai",
     "headers": {
-      "User-Agent": "IDE/2.190.0 CodeBuddy/2.190.0",
+      "User-Agent": "IDE/2.191.3 CodeBuddy/2.191.3",
       "X-Product": "SaaS",
       "X-IDE-Type": "IDE",
       "X-IDE-Name": "IDE",
-      "X-IDE-Version": "2.190.0",
-      "X-Client-Version": "2.190.0",
-      "X-Product-Version": "2.190.0",
+      "X-IDE-Version": "2.191.3",
+      "X-Client-Version": "2.191.3",
+      "X-Product-Version": "2.191.3",
       "x-requested-with": "XMLHttpRequest",
       "x-codebuddy-request": "1"
     },
@@ -1085,7 +1085,8 @@
           "header": "x-api-key",
           "scheme": "raw",
           "anthropicVersion": true
-        }
+        },
+        "nativeAnthropicThinking": true
       },
       {
         "format": "openai-responses",
@@ -1695,5 +1696,11 @@
     "timeoutMs": 120000,
     "clientId": "phanthy-code-cli",
     "tokenUrl": "https://code.phanthy.com/oauth/token"
+  },
+  "hopscotch": {
+    "baseUrl": "https://api.hopscotchlabs.ai/v1/chat/completions",
+    "validateUrl": "https://api.hopscotchlabs.ai/v1/models",
+    "thinkingFormat": "openai",
+    "format": "openai"
   }
 }

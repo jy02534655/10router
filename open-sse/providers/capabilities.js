@@ -180,6 +180,7 @@ export const MODEL_CAPABILITIES = {
   // 改它们会波及别人，因此只加精确行。来源都是第一方 models.dev 条目；与转售商冲突时
   // 取第一方。
   "glm-5.3":        { reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 }, // zai + zhipuai 一致；thinking 不可关闭
+  "glm-5.3-fast":   { reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
   // GLM-5.4（2026-11-23 发布，models.dev zai/zhipuai-coding-plan 两条一致）：多模态旗舰
   // text+image+video+pdf、1M/131072、reasoning effort low/high/max。QwenWork CN live 目录
   // 同日上架（2026-11-25 探测，1.2x 首发上线），id 与第一方同名——与 glm-5.3 同理由写
@@ -224,6 +225,7 @@ export const MODEL_CAPABILITIES = {
   // 明说 max_tokens 默认不限）→ 省略，走 DEFAULT 兜底。转售行（tokenrouter/commandcode 的
   // stepfun/step-*）经 baseModel 同键命中，取第一方与旧惯例一致。
   "step-5-preview":     { vision: true, videoInput: true, reasoning: true, thinkingFormat: "step", contextWindow: 1000000 },
+  "step-5":             { vision: true, videoInput: true, reasoning: true, thinkingFormat: "step", contextWindow: 1000000, maxOutput: 65536 },
   "step-3.7-flash":     { vision: true, videoInput: true, reasoning: true, thinkingFormat: "step", contextWindow: 256000 },
   "step-3.5-flash":     { reasoning: true, thinkingFormat: "step", contextWindow: 256000 }, // 仅文本（官方：不支持图片输入）
   "step-3.5-flash-2603": { reasoning: true, thinkingFormat: "step", contextWindow: 256000 },
@@ -240,6 +242,16 @@ export const MODEL_CAPABILITIES = {
   "kimi-k3":           { vision: true, videoInput: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 131072 },
   "k3":                { vision: true, videoInput: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 131072 },
   "kimi-k3.1-pro":     { vision: true, videoInput: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 131072 },
+  "kimi-k3.1-pro-fast":{ vision: true, videoInput: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 131072 },
+  // Kimi K3.2 Flash（2026-12-22 官方发布，platform.moonshot.ai/docs/guide/kimi-k3-2-flash-quickstart
+  // + /docs/pricing/chat 价格表）：Kimi 首个 Flash 模型——主打速度与成本，面向日常高频、
+  // 低延迟场景。1M 上下文（K3 系列同档 1,048,576）、原生图片+视频输入、always-on
+  // reasoning（effort 档 low/high/max）、工具调用。官方价 $0.30/$1.20 每 MTok
+  // （缓存命中 $0.006，5m 写 $0.30 / 1h 写 $0.60）。
+  // ⚠️ 官方 API 平台**尚未开放**（文档原文：isn't available on the Kimi API Platform
+  // yet — contact sales），当前只有转售渠道在供（CodeBuddy CN/intl、QwenWork CN、
+  // OpenCode Go）；平台版 id 同为 kimi-k3.2-flash，将来开放后同一行即可命中。
+  "kimi-k3.2-flash":   { vision: true, videoInput: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 131072 },
   // StepAudio 3 Music（stepfun 原生 /v1/audio/music 异步任务，docs 2026-11-05）：
   // 输入 自然语言+歌词+可选参考音频，输出音乐；非 chat 模型，无上下文口径——
   // audioInput/audioOutput 声明给 UI 徽章，窗口/输出取保守占位（kind:"music" 不进
@@ -288,6 +300,9 @@ export const MODEL_CAPABILITIES = {
   // vision:false）——两者都会把图片在 modality 层静默剥掉。
   "deepseek-flash": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
   "deepseek-v4.1-flash": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
+  "deepseek-v4.1-flash-fast": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
+  "deepseek-v4.1-flash-ultra-fast": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
+  "deepseek-v4.1-flash-free": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 200000, maxOutput: 32000 },
   // 横杠形态别名：部分转售商以 `deepseek-v4-1-flash`（点号换成横杠）暴露同一模型；
   // 裸配会落 `*deepseek-v4*` 通配（vision:false），图片在 modality 层被静默剥掉。
   "deepseek-v4-1-flash": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
@@ -318,6 +333,22 @@ export const MODEL_CAPABILITIES = {
   // 此处覆盖 commandcode / codebuddy-intl；codebuddy-cn 另有 provider 行
   // （thinkingCanDisable:false 是服务端口径，保留）。
   "hy4-preview":                { reasoning: true, thinkingFormat: "openai", contextWindow: 1000000, maxOutput: 64000 },
+  "hy4":                        { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 65536 },
+  "hy4-flash":                  { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 65536 },
+  "hy4flash":                   { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 65536 },
+  "hy4.1-flash":                { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 65536 },
+  "hy4-flash-free":             { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 65536 },
+  "gpt-6.3-astra":              { vision: true, pdf: true, audioInput: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1050000, maxOutput: 128000 },
+  "gemini-helium":              { vision: true, videoInput: true, audioInput: true, pdf: true, reasoning: true, thinkingFormat: "gemini-level", contextWindow: 1048576, maxOutput: 65536 },
+  "muse-ember-1.1":             { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 270000 },
+  "muse-ember-1.1-free":        { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 270000 },
+  "subq-savant-1.4-free":       { vision: true, pdf: true, reasoning: true, thinkingFormat: "openai", contextWindow: 4194304, maxOutput: 4194304 },
+  "beam-contributor":           { reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 131072 },
+  "iceman-contributor-free":    { reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 131072 },
+  "flint-v1.1-free":            { reasoning: true, thinkingFormat: "openai", contextWindow: 262144, maxOutput: 262144 },
+  "amazon-ergo-1.0":            { reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 131072 },
+  "claude-fable-5-2":           { vision: true, pdf: true, reasoning: true, thinkingFormat: "claude-adaptive", contextWindow: 1000000, maxOutput: 128000 },
+  "qwen3.8-omni-flash":         { vision: true, audioInput: true, videoInput: true, reasoning: true, thinkingFormat: "qwen", contextWindow: 1000000, maxOutput: 131072 },
   // OpenAI gpt-audio：输入 text+audio(+pdf)、输出 text+audio，无视觉。
   "gpt-audio":                  { audioInput: true, audioOutput: true, contextWindow: 128000, maxOutput: 16384 },
   "gpt-audio-mini":             { audioInput: true, audioOutput: true, contextWindow: 128000, maxOutput: 16384 },
@@ -365,6 +396,7 @@ export const MODEL_CAPABILITIES = {
   // maxOutput 262144 官方文档未给，取 models.dev 的 minimax/minimax-cn 与 opencode-go 公开目录
   // （两处一致）。不写这行会落到 `*minimax*` 兜底：vision 丢、上下文 200K、输出 131072。
   "MiniMax-M4":                 { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 262144 },
+  "MiniMax-M4-Highspeed":       { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 262144 },
   "MiniMax-M3.1-Flash":         { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 512000 },
   // `-Preview` 已于 2026-11-25 从三条 minimax-code 线下架（用户口径，正式 id 上位满
   // 一个周期），但本行与下面的小写行**故意留着**：注册表不是请求闸（`isValidModel`
@@ -616,6 +648,10 @@ export const PROVIDER_CAPABILITIES = {
     "gemini-4-hydrogen-high":   GEMINI_4_HYDROGEN_CAPS,
     "gemini-4-hydrogen-medium": GEMINI_4_HYDROGEN_CAPS,
     "gemini-4-hydrogen-low":    GEMINI_4_HYDROGEN_CAPS,
+    // Gemini Helium (Antigravity v2.42.0, 2026-12-17): models.dev `google`
+    // reports 1M in / 65536 out, vision/video/audio/pdf, reasoning.
+    "gemini-helium":            { vision: true, videoInput: true, audioInput: true, pdf: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65536 },
+    "gemini-helium-high":       { vision: true, videoInput: true, audioInput: true, pdf: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65536 },
     "gemini-pro-agent": {
       vision: true,
       audioInput: true,
@@ -905,6 +941,11 @@ export const PROVIDER_CAPABILITIES = {
     // K3.1-Pro：2026-11-05 现网探测 200（kimi-k3.1-pro；kimi-k3-1-pro 为 11102）。
     // 形态取同族 kimi-k3 档（1M / 32000），待 product-config 校准。
     "kimi-k3.1-pro":      { vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 32000 },
+    // K3.2-Flash（2026-12-23 用户截图 + 现网实拉 200 出字，五个号一致）：Kimi 首个
+    // Flash 模型。客户端卡片「上下文窗口 1M / 思考强度 高」；思考强制常开
+    // （thinkingCanDisable:false，与 kimi-k3 档一致）。CN 网关 product-config 尚未
+    // 取到，形态取同族 kimi-k3.1-pro 档（1M / 32000），待校准。
+    "kimi-k3.2-flash":    { vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 32000 },
     // MiniMax-M3.1-Flash：现网探测 200。窗口沿用 M3 的 512K / 128K。
     "minimax-m3.1-flash": { vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 512000, maxOutput: 128000 },
     // Xiaomi MiMo-V2.6-Pro：现网探测 200（注意 id 不带 xiaomi- 前缀）。
@@ -927,6 +968,9 @@ export const PROVIDER_CAPABILITIES = {
     // Hy4 flash（客户端 2026-11-16 正式发布，日常主力档）：卡片 960K 上下文，
     // 与 hy4 的 1M 不同窗。Hy 同族思考强制常开；vision/reasoning 暂按 Hy 同档
     // 声明（「Agent 任务又快又省」官方定位，待服务端 product-config 校准）。
+    // 2026-12-24：客户端升级为 Hy4.1 flash（上游 hy4flash 自动路由至 4.1）；
+    // 保留 `hy4-flash` id，不另加 provider 行（避免触发 dead provider row），
+    // 透传的 hy4flash / hy4.1-flash 由上方 canonical MODEL_CAPABILITIES 兜底。
     "hy4-flash":          { vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 960000, maxOutput: 64000 },
     // Space-Bunny（官方应用 2026-10-02 上架）：原生多模态输入 → vision:true；
     // 思考"极致"档与 Hy 系同族（强制常开，canDisable:false 待服务端
@@ -990,8 +1034,14 @@ export const PROVIDER_CAPABILITIES = {
     // 能力行按上限 1M 声明 —— 300K 只是默认选择，夹取应按模型真实上限。
     // proOnly 行未做现网验证（无 Pro 账号），但能力行只影响本地夹取。
     "kimi-k3.1-pro-highspeed": { vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 64000 },
+    // K3.2-Flash（2026-12-23 用户截图 + 现网实拉 200 出字）：Kimi 首个 Flash 模型，
+    // 客户端卡面 0.10x。形态取同族 kimi-k3 档（1M / 32000），intl 网关的
+    // product-config 尚未取到，待校准。
+    "kimi-k3.2-flash": { vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 32000 },
     // Hy4 flash（2026-11-18 拆分：独立模型，客户端 Free now 0.00x；与 Hy4 本体
     // 不同窗，客户端卡片 300K）。vision/reasoning 按 Hy 同档声明。
+    // 2026-12-24：客户端升级为 Hy4.1 flash（上游 hy4flash 自动路由至 4.1）；
+    // 透传的 hy4flash / hy4.1-flash 由上方 canonical MODEL_CAPABILITIES 兜底。
     "hy4-flash": { vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 960000, maxOutput: 64000 },
   },
   // Qoder — upstream exposes opaque internal ids (dfmodel, kmodel, …);

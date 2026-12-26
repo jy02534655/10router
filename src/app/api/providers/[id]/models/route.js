@@ -11,6 +11,7 @@ import { resolveKimchiModels } from "open-sse/services/kimchiModels.js";
 import { resolveQoderModels } from "open-sse/services/qoderModels.js";
 import { resolveQwenWorkModels } from "open-sse/services/qwenworkModels.js";
 import { resolvePhanthyCodeModels } from "open-sse/services/phanthycodeModels.js";
+import { resolveXiaohuanxiongModels } from "open-sse/services/xiaohuanxiongModels.js";
 import { resolveMimoModels } from "open-sse/services/mimoModels.js";
 import { resolveMeooModels } from "open-sse/services/meooModels.js";
 import { resolveDeepaiModels } from "open-sse/services/deepaiModels.js";
@@ -271,6 +272,43 @@ const resolvePhanthyCodeCatalog = async (connection) => {
   return { models: [], warning };
 };
 
+// Xiaohuanxiong — OAuth-only provider; the live catalog rides the connection's
+// IAM Bearer token. Bare ids for the same reason as QwenWork/PhanthyCode.
+const resolveXiaohuanxiongCatalog = async (connection) => {
+  const credentials = {
+    connectionId: connection.id,
+    provider: connection.provider,
+    accessToken: connection.accessToken,
+    refreshToken: connection.refreshToken,
+    email: connection.email,
+    displayName: connection.displayName,
+    providerSpecificData: connection.providerSpecificData || {},
+  };
+  let warning;
+  try {
+    const result = await resolveXiaohuanxiongModels(credentials, { forceRefresh: true });
+    if (result?.models?.length) {
+      return {
+        models: result.models.map((m) => ({
+          id: m.id,
+          name: m.name,
+          contextLength: m.contextLength,
+          isVL: m.isVL,
+          isReasoning: m.isReasoning,
+          maxOutputTokens: m.maxOutputTokens,
+          description: m.description,
+          rateMultiplier: m.rateMultiplier,
+        })),
+      };
+    }
+    warning = "Xiaohuanxiong returned no models; falling back to static catalog.";
+  } catch (error) {
+    warning = `Failed to fetch Xiaohuanxiong models: ${error.message}`;
+    console.log("Failed to fetch Xiaohuanxiong models dynamically, falling back to static:", error.message);
+  }
+  return { models: [], warning };
+};
+
 // Provider models endpoints configuration
 const PROVIDER_MODELS_CONFIG = {
   // Muse (Meta Model API) —— OAuth 铸造 key 与粘贴的 API key 通用；x-api-version
@@ -354,9 +392,9 @@ const PROVIDER_MODELS_CONFIG = {
     headers: {
       "Content-Type": "application/json",
       "Copilot-Integration-Id": "vscode-chat",
-      "editor-version": "vscode/1.107.1",
-      "editor-plugin-version": "copilot-chat/0.26.7",
-      "user-agent": "GitHubCopilotChat/0.26.7"
+      "editor-version": "vscode/1.110.0",
+      "editor-plugin-version": "copilot-chat/0.38.0",
+      "user-agent": "GitHubCopilotChat/0.38.0"
     },
     authHeader: "Authorization",
     authPrefix: "Bearer ",
@@ -434,6 +472,7 @@ const PROVIDER_MODELS_CONFIG = {
   siliconflow: createOpenAIModelsConfig("https://api.siliconflow.com/v1/models"),
   "siliconflow-cn": createOpenAIModelsConfig("https://api.siliconflow.cn/v1/models"),
   atlascloud: createOpenAIModelsConfig("https://api.atlascloud.ai/v1/models"),
+  hopscotch: createOpenAIModelsConfig("https://api.hopscotchlabs.ai/v1/models"),
   hyperbolic: createOpenAIModelsConfig("https://api.hyperbolic.xyz/v1/models"),
   ollama: createOpenAIModelsConfig("https://ollama.com/api/tags"),
   // ollama-local: url resolved dynamically below via providerSpecificData.baseUrl
@@ -580,6 +619,9 @@ const PROVIDER_MODELS_CONFIG = {
   },
   phanthycode: {
     customResolver: resolvePhanthyCodeCatalog,
+  },
+  xiaohuanxiong: {
+    customResolver: resolveXiaohuanxiongCatalog,
   },
   // Meoo（秒悟）: two-stage auth — the gateway only accepts the per-project
   // service AK, which resolveMeooModels resolves / re-resolves through the

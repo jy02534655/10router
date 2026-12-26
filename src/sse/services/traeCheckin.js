@@ -26,6 +26,7 @@ import crypto from "crypto";
 import * as log from "../utils/logger.js";
 import { proxyAwareFetch } from "../../../open-sse/utils/proxyFetch.js";
 import { resolveConnectionProxyConfig } from "../../lib/network/connectionProxy.js";
+import { recordCheckinResults } from "./checkinStatus.js";
 
 const TICK_MS = 2 * 60 * 60 * 1000;
 const TICK_JITTER_MS = 10 * 60 * 1000;
@@ -107,7 +108,8 @@ async function persistDoneMap() {
 }
 
 export function isEligibleTraeConnection(conn) {
-  if (!conn || conn.isActive === false) return false;
+  // 签到是账号动作而非路由动作：用户手动禁用的连接（isActive === false）同样参与。
+  if (!conn) return false;
   if (!TRAE_PROVIDERS.has(conn.provider)) return false;
   // 签到接口只在国内站注册：intl 连接不参与（也不该在卡面上亮签到按钮）。
   const site = String(conn.providerSpecificData?.site || "").toLowerCase();
@@ -314,6 +316,7 @@ export async function runTraeCheckinTick(deps = {}) {
   const memo = deps.doneMap || (await getDoneMap());
   const today = dayKey(deps.nowMs);
   const results = [];
+  const recorded = {};
 
   for (const conn of eligible) {
     try {
@@ -325,6 +328,7 @@ export async function runTraeCheckinTick(deps = {}) {
       const checkinFn = deps.checkinConnection || checkinOneTrae;
       const outcome = await checkinFn(conn, deps);
       results.push(outcome);
+      recorded[conn.id] = outcome;
       if (outcome.status === "checked-in") {
         memo[conn.id] = today;
         log.info("TRAE_CHECKIN", `${accountLabel(conn)} 签到成功 +${outcome.claimedAmount} 积分`);
@@ -335,13 +339,15 @@ export async function runTraeCheckinTick(deps = {}) {
         log.warn("TRAE_CHECKIN", `${accountLabel(conn)} 签到失败：${outcome.error || outcome.status}`);
       }
     } catch (err) {
-      results.push({
+      const failure = {
         connectionId: conn.id,
         account: conn.name || conn.id,
         provider: conn.provider,
         status: "failed",
         error: err?.message || String(err),
-      });
+      };
+      results.push(failure);
+      recorded[conn.id] = failure;
       log.warn("TRAE_CHECKIN", `${accountLabel(conn)} 签到异常：${err?.message || err}`);
     }
   }
@@ -358,6 +364,9 @@ export async function runTraeCheckinTick(deps = {}) {
   }
 
   await persistDoneMap();
+  if (Object.keys(recorded).length > 0) {
+    await (deps.recordResults || recordCheckinResults)("trae", recorded, deps.nowMs);
+  }
   return results;
 }
 

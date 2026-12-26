@@ -126,8 +126,9 @@ export default function ProviderDetailPage() {
   const [modelAliases, setModelAliases] = useState({});
   const [customModels, setCustomModels] = useState([]);
   const [oauthTransferEnabled, setOauthTransferEnabled] = useState(false); // per-provider toggle (falls back to legacy global)
-  const [codeBuddyCheckinEnabled, setCodeBuddyCheckinEnabled] = useState(false); // experimental auto daily check-in toggle
+  const [codeBuddyCheckinEnabled, setCodeBuddyCheckinEnabled] = useState(false); // experimental auto daily check-in toggle (CN)
   const [codeBuddyCompensationEnabled, setCodeBuddyCompensationEnabled] = useState(false); // experimental auto compensation toggle
+  const [codeBuddyIntlCheckinEnabled, setCodeBuddyIntlCheckinEnabled] = useState(false); // experimental auto daily check-in toggle (intl)
   // cbcn check-in manual trigger: running flag (per-account results go to the
   // summary toast + [CB_CN_CHECKIN] server log, not an inline list).
   const [cbCheckinRunning, setCbCheckinRunning] = useState(false);
@@ -296,13 +297,19 @@ export default function ProviderDetailPage() {
   const [oauthTransferPassword, setOauthTransferPassword] = useState("");
   const [scheduleConnection, setScheduleConnection] = useState(null);
 
-  // Manual CodeBuddy CN daily check-in trigger (only shown when the auto
+  // Manual CodeBuddy daily check-in trigger (only shown when the auto
   // check-in experimental toggle is on). Per-account results surface via the
-  // summary toast here and the [CB_CN_CHECKIN] server log — no inline list.
+  // summary toast here and the [CB_CN_CHECKIN] / [CB_INTL_CHECKIN] server log
+  // — no inline list. CN and intl hit different routes; both campaigns live on
+  // their own side of the billing meter.
   const handleCodeBuddyCheckin = async () => {
     setCbCheckinRunning(true);
     try {
-      const res = await fetch("/api/oauth/codebuddy-cn/checkin", {
+      const endpoint =
+        providerId === "codebuddy-intl"
+          ? "/api/oauth/codebuddy-intl/checkin"
+          : "/api/oauth/codebuddy-cn/checkin";
+      const res = await fetch(endpoint, {
         method: "POST",
         cache: "no-store",
       });
@@ -310,15 +317,23 @@ export default function ProviderDetailPage() {
       if (!res.ok) throw new Error(data?.error || `Request failed: ${res.status}`);
       const list = Array.isArray(data?.results) ? data.results : [];
       if (list.length === 0) {
-        notify.warning(translate("No CodeBuddy CN connections to check in"));
+        notify.warning(
+          providerId === "codebuddy-intl"
+            ? translate("No CodeBuddy Intl connections to check in")
+            : translate("No CodeBuddy CN connections to check in")
+        );
         return;
       }
       const okCount = list.filter((r) => r.status === "checked-in").length;
       const alreadyCount = list.filter((r) => r.status === "already").length;
       const failedCount = list.filter((r) => r.status === "failed").length;
+      // The intl side reports what it claimed (CreditDaddy surfaces the same
+      // amount); the CN check-in endpoint doesn't return one.
+      const claimedCredits = list.reduce((acc, cur) => acc + (cur.claimedAmount || 0), 0);
+      const creditNote = claimedCredits > 0 ? `, +${claimedCredits} ${translate("Credits")}` : "";
       if (failedCount === 0) {
         notify.success(
-          `${translate("Check-in complete")}: ${okCount} ${translate("checked-in")}, ${alreadyCount} ${translate("already checked in")}`
+          `${translate("Check-in complete")}: ${okCount} ${translate("checked-in")}, ${alreadyCount} ${translate("already checked in")}${creditNote}`
         );
       } else {
         notify.error(
@@ -375,7 +390,10 @@ export default function ProviderDetailPage() {
   };
 
   // Check-in control block (button with hover note). Rendered in place of the
-  // import/export buttons when the auto check-in toggle is on.
+  // import/export buttons when the auto check-in toggle is on. The intl side
+  // has no compensation/gift campaign (the .ai gateway serves only
+  // checkin-activity-status / daily-checkin / get-user-resource), so it gets
+  // the check-in button alone.
   const renderCbCheckinBlock = () => (
     <div className="flex flex-wrap items-center gap-2">
       <Button
@@ -384,21 +402,27 @@ export default function ProviderDetailPage() {
         onClick={handleCodeBuddyCheckin}
         disabled={cbCheckinRunning}
         className="w-full sm:w-auto"
-        title={translate("CodeBuddy CN auto-checks in daily (retries all day until confirmed)")}
+        title={
+          providerId === "codebuddy-intl"
+            ? translate("CodeBuddy Intl auto-checks in daily (retries all day until confirmed)")
+            : translate("CodeBuddy CN auto-checks in daily (retries all day until confirmed)")
+        }
       >
         {cbCheckinRunning ? translate("Checking in...") : translate("Check in now")}
       </Button>
-      <Button
-        size="sm"
-        icon="redeem"
-        variant="secondary"
-        onClick={handleCodeBuddyCompensation}
-        disabled={cbCompRunning}
-        className="w-full sm:w-auto"
-        title={translate("Claim extra compensation & gifts")}
-      >
-        {cbCompRunning ? translate("Claiming...") : translate("Claim Compensation")}
-      </Button>
+      {providerId !== "codebuddy-intl" && (
+        <Button
+          size="sm"
+          icon="redeem"
+          variant="secondary"
+          onClick={handleCodeBuddyCompensation}
+          disabled={cbCompRunning}
+          className="w-full sm:w-auto"
+          title={translate("Claim extra compensation & gifts")}
+        >
+          {cbCompRunning ? translate("Claiming...") : translate("Claim Compensation")}
+        </Button>
+      )}
     </div>
   );
 
@@ -524,6 +548,7 @@ export default function ProviderDetailPage() {
   const oauthLoginHidden = providerInfo?.oauthLoginHidden === true;
   const isFreeNoAuth = !!FREE_PROVIDERS[providerId]?.noAuth;
   const isCodeBuddy = providerId === "codebuddy-cn";
+  const isCodeBuddyIntl = providerId === "codebuddy-intl";
   // Generic OAuth transfer: every provider whose registry declares an oauth
   // auth mode (not just codebuddy). When CN check-in is on it hides the
   // buttons in favor of the check-in block — surface a reminder then.
@@ -534,8 +559,15 @@ export default function ProviderDetailPage() {
   // apikey 型（loomy 等免费档）默认启用导入导出——这是它们与 CD 双向同步的
   // 唯一通道，不该藏在 Experimental 开关后；OAuth 型保持原开关语义。
   const oauthTransferOn = supportsTransfer && (isOAuth ? oauthTransferEnabled : true);
-  // Experimental auto daily check-in / compensation — mutually exclusive display vs import/export.
-  const codeBuddyCheckinOn = isCodeBuddy && (codeBuddyCheckinEnabled || codeBuddyCompensationEnabled);
+  // Experimental auto daily check-in / compensation. The intl side has its
+  // own toggle (codeBuddyIntlCheckin); the CN compensation campaign does not
+  // exist on the .ai gateway. 2026-12-23: the check-in block and the
+  // Import/Export pair now show TOGETHER — the old mutual-exclusion display
+  // (check-in replacing the transfer buttons) hid the migration path with no
+  // way back except toggling off, which the user asked to drop.
+  const codeBuddyCheckinOn =
+    (isCodeBuddy && (codeBuddyCheckinEnabled || codeBuddyCompensationEnabled)) ||
+    (isCodeBuddyIntl && codeBuddyIntlCheckinEnabled);
   // Manual claim / check-in button (Qoder credits, MiniMax Code daily sign-in).
   // Must appear in every action row — single-auth providers (minimax-code is
   // OAuth-only) take the non-dual branch, which once lacked it.
@@ -551,7 +583,7 @@ export default function ProviderDetailPage() {
    * all. The helper is the only place the pair is rendered now.
    */
   const renderOAuthTransferButtons = (className) =>
-    oauthTransferOn && !codeBuddyCheckinOn && supportsTransfer ? (
+    oauthTransferOn && supportsTransfer ? (
       <>
         <Button size="sm" icon="file_download" variant="secondary" onClick={() => openCbPassword("export")} className={className}>
           {translate("Export")}
@@ -576,14 +608,15 @@ export default function ProviderDetailPage() {
   // （上游改价/加模型时不必等发版），不套 qoder 的促销规则（PhanthyCode
   // 没有夜间窗口，也没有带日期的限免窗口）。
   const isPhanthyFamily = providerId === "phanthycode";
+  const isXiaohuanxiong = providerId === "xiaohuanxiong";
   // "Fetch official catalog" import button scope: qoder family (live catalog)
   // and xiaomi-mimo (public /v1/models). mimo-x client previews are filtered
   // server-side in resolveMimoModels, so the import can never shadow them.
-  const supportsCatalogImport = providerId === "qoder" || providerId === "qoder-cn" || providerId === "xiaomi-mimo" || providerId === "crowllm" || providerId === "qwenwork" || providerId === "qwenwork-cn";
+  const supportsCatalogImport = providerId === "qoder" || providerId === "qoder-cn" || providerId === "xiaomi-mimo" || providerId === "crowllm" || providerId === "qwenwork" || providerId === "qwenwork-cn" || isXiaohuanxiong;
   // QwenWork: the live catalog IS the model set (the client mirrors its own
   // picker; the static roster's tier aliases / burned preview keys must not
   // resurface next to the live rows — 2026-11-22 user report「完全搞乱了」).
-  const liveCatalogOnly = providerId === "cursor" || providerId === "qwenwork" || providerId === "qwenwork-cn";
+  const liveCatalogOnly = providerId === "cursor" || providerId === "qwenwork" || providerId === "qwenwork-cn" || isXiaohuanxiong;
   const models = liveCatalogOnly && liveModels.length > 0
     ? liveModels
     : isQoderFamily
@@ -1045,6 +1078,9 @@ export default function ProviderDetailPage() {
         if (typeof data.codeBuddyCompensation === "boolean") {
           setCodeBuddyCompensationEnabled(data.codeBuddyCompensation);
         }
+        if (typeof data.codeBuddyIntlCheckin === "boolean") {
+          setCodeBuddyIntlCheckinEnabled(data.codeBuddyIntlCheckin);
+        }
         const strategyOverride = (data.providerStrategies || {})[providerId] || {};
         setProviderStrategy(strategyOverride.fallbackStrategy || null);
         setProviderStickyLimit(strategyOverride.stickyRoundRobinLimit != null ? String(strategyOverride.stickyRoundRobinLimit) : "1");
@@ -1074,7 +1110,7 @@ export default function ProviderDetailPage() {
   // PhanthyCode joins them: its live rows carry the credit multiplier the
   // badges render (server already divides the upstream credits by 3000).
   useEffect(() => {
-    if (providerId !== "cursor" && !isQoderFamily && !isPhanthyFamily) {
+    if (providerId !== "cursor" && !isQoderFamily && !isPhanthyFamily && !isXiaohuanxiong) {
       setLiveModels([]);
       return;
     }
@@ -1303,7 +1339,7 @@ export default function ProviderDetailPage() {
         // as customs — the fetch button exists to pull in catalog newcomers
         // (e.g. q37fmodel before it was registered), not to duplicate the
         // whole catalog into the custom table (29 shadow rows observed 2026-09-19).
-        if (models.some((official) => official.id === cleanModelId)) {
+        if (staticModels.some((official) => official.id === cleanModelId)) {
           continue;
         }
         const alreadyExists = customModels.some(
@@ -2074,7 +2110,7 @@ export default function ProviderDetailPage() {
             </span>
             {importingQoderModels
               ? translate("Fetching...")
-              : translate(providerId === "xiaomi-mimo" ? "Fetch MiMo Models" : providerId === "crowllm" ? "Fetch CrowLLM Models" : providerId === "qwenwork" || providerId === "qwenwork-cn" ? "Fetch QwenWork Models" : "Fetch Qoder Models")}
+              : translate(providerId === "xiaomi-mimo" ? "Fetch MiMo Models" : providerId === "crowllm" ? "Fetch CrowLLM Models" : providerId === "qwenwork" || providerId === "qwenwork-cn" ? "Fetch QwenWork Models" : isXiaohuanxiong ? "Fetch Xiaohuanxiong Models" : "Fetch Qoder Models")}
           </button>
         )}
 
@@ -2358,6 +2394,18 @@ export default function ProviderDetailPage() {
 
       {isCompatible && providerNode && (
         <Card>
+          {providerNode.prefixConflict && (
+            <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+              <span className="material-symbols-outlined shrink-0 text-[16px]">warning</span>
+              <span>
+                {translate(
+                  'Prefix "{prefix}" collides with built-in provider "{conflict}". Models under this prefix are routed to the built-in provider, not to this node — rename the prefix to use it.',
+                )
+                  .replace("{prefix}", providerNode.prefix || "")
+                  .replace("{conflict}", providerNode.prefixConflict)}
+              </span>
+            </div>
+          )}
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold">{isAnthropicCompatible ? "Anthropic Compatible Details" : "OpenAI Compatible Details"}</h2>

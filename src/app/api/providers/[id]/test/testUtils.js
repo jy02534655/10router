@@ -30,7 +30,7 @@ import { fetchMeooPoints, resolveMeooProjectAk, getMeooControlKey } from "open-s
 import { autoclawPost, autoclawRegionFor, autoclawRegionConfig, isAutoclawDeadLogin } from "open-sse/shared/autoclaw/client.js";
 import { AUTOCLAW_PATHS } from "open-sse/shared/autoclaw/constants.js";
 import { QODER_USERINFO_URL, QODER_CN_USERINFO_URL } from "open-sse/shared/qoder/constants.js";
-import { MODEL_LOCK_PREFIX } from "open-sse/services/accountFallback.js";
+import { MODEL_LOCK_PREFIX, RISK_CONTROL_CLEAR_FIELDS } from "open-sse/services/accountFallback.js";
 import {
   refreshProviderCredentials,
   shouldRefreshCredentials,
@@ -1627,6 +1627,11 @@ export async function testApiKeyConnection(connection, effectiveProxy = null, op
         const authed = res.status !== 401 && res.status !== 403;
         return { valid: authed, error: authed ? null : "Invalid API key" };
       }
+      case "hopscotch": {
+        // /v1/models needs the key (401 without one), so listing proves the credential.
+        const res = await fetchWithConnectionProxy("https://api.hopscotchlabs.ai/v1/models", { headers: { Authorization: `Bearer ${connection.apiKey}` } }, effectiveProxy);
+        return { valid: res.ok, error: res.ok ? null : "Invalid API key" };
+      }
       case "hyperbolic": {
         const res = await fetchWithConnectionProxy("https://api.hyperbolic.xyz/v1/models", { headers: { Authorization: `Bearer ${connection.apiKey}` } }, effectiveProxy);
         return { valid: res.ok, error: res.ok ? null : "Invalid API key" };
@@ -2163,6 +2168,7 @@ export async function testSingleConnection(id, options = {}) {
       rateLimitedUntil: null,
       errorCode: null,
       ...clearModelLockFields(connection),
+      ...RISK_CONTROL_CLEAR_FIELDS,
     });
   }
 

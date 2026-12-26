@@ -75,6 +75,13 @@ const COOLDOWN = {
 // 平缓即恢复，与额度耗尽不同。用 8s 短冷却让渠道级暂停后能快速重探，
 // 而不是走 429 的指数退避把已恢复的渠道长时间锁死。
 export const BURST_COOLDOWN_MS = 8 * 1000;
+// Xiaohuanxiong risk control (429 / code 200109) is account-wide and lasts
+// hours upstream. Park the whole account for 30 minutes, then let the background
+// recovery probe send one tiny request instead of user traffic.
+export const XIAOHUANXIONG_RISK_COOLDOWN_MS = 30 * 60 * 1000;
+// Selection lock expires slightly after the probe is due so the background
+// probe (not a concurrent user request) owns recovery while the scheduler runs.
+export const RISK_CONTROL_PROBE_GRACE_MS = 5 * 60 * 1000;
 
 // Channel-level (provider-wide) block durations (ms).
 // Some upstreams reject a *request shape* or an *egress fingerprint* rather than
@@ -100,22 +107,59 @@ export const CHANNEL_BLOCK_MS = {
 // Re-offending inside this window escalates short → long.
 export const CHANNEL_BLOCK_ESCALATE_WINDOW_MS = 5 * 60 * 1000;
 
+// ─── CodeBuddy 11140 账号级风控 ────────────────────────────────────────────
+// HTTP 403 `{"code":11140,"msg":"request illegal"}`（见 docs/zh-CN/codebuddy-cn-error-codes.md
+// 「11140」专节）：上游按**账号**粒度拦截该渠道的整个对话接口——同一账号任意
+// 模型、任意请求形态持续 403，而 sibling 账号照常 200。它与 11128 的
+// "request illegal"（缺会话头的渠道级闸门）文案完全相同，只能靠 HTTP 状态 /
+// 业务码区分：11128 是 400，11140 是 403。
+//
+// 旧规则 `{ provider: "codebuddy-intl", text: "request illegal", channelScope: true }`
+// 只看文案，把账号级 11140 也判成渠道级：一旦命中一个被标记的老号就整渠道
+// 熔断 60s→600s，连坐同一渠道里健康的账号（NAS 实测 2026-12-22：3 个老号
+// Google#1 / Google#2 / Github#1 的 403 [11140] 反复触发渠道熔断，Google#ai /
+// Google#dev 被连带 503）。现在 11140 改走**单账号**长冷却（换号即可），
+// 渠道级熔断只留给真正的 11128 文案（无 11140 码）。
+export const CODEBUDDY_ACCOUNT_BLOCK_CODE = "11140";
+// 账号级风控不会在分钟级自愈（NAS 实测被标记账号数天持续 403）——沿用「长冷却
+// + 到期单次重探」的 30 分钟档（同 BILLING_COOLDOWN_MS），避免每 2 分钟重撞。
+export const CODEBUDDY_ACCOUNT_BLOCK_COOLDOWN_MS = 30 * 60 * 1000;
+
+// 文本里是否带 11140 账号级风控码。带码的文本绝不能被 "request illegal" 那条
+// 渠道级规则接走——它和 11128 缺会话头闸门的文案一字不差，区别只在码。
+export function isCodeBuddyAccountBlockText(text) {
+  const s = typeof text === "string" ? text : "";
+  return s.includes(CODEBUDDY_ACCOUNT_BLOCK_CODE);
+}
+
 /**
  * Unified error classification rules.
  * Checked top-to-bottom: text rules first (by order), then status rules.
- * Each rule: { text?, status?, cooldownMs?, backoff?, channelScope?, provider? }
+ * Each rule: { text?, excludeText?, status?, cooldownMs?, backoff?, channelScope?, accountScope?, riskControl?, provider? }
  *   - text: substring match (case-insensitive) on error message
+ *   - excludeText: substring; when present in the message the rule does not match
+ *     (lets "request illegal" stay channel-scoped for 11128 while 11140 is not)
  *   - status: HTTP status code match
  *   - cooldownMs: fixed cooldown duration
  *   - backoff: true = use exponential backoff (rate limit)
  *   - channelScope: true = the failure is a property of the CHANNEL (egress
  *     fingerprint / request shape), not of the account, so the caller must stop
  *     retrying sibling accounts and cool the whole provider down instead.
+ *   - accountScope: true = the failure blocks the WHOLE account (modelLock___all)
+ *     rather than only the requested model.
+ *   - riskControl: true = account risk-control lock; write the recovery-probe
+ *     schedule fields and keep the selection lock past the probe due time so the
+ *     background probe performs the single timed retry.
  *   - provider: 限定规则只对该 provider（解析后的 id）生效——同一句错误文案
  *     在别的渠道可能是请求自身的问题，不该把账号拉进长冷却。
  */
 export const ERROR_RULES = [
   // --- Text-based rules (checked first, order = priority) ---
+  // 小浣熊 429/200109：「检测到异常调用或非官方客户端访问，账号已临时限制使用」
+  // 是账号级风控而非普通限流，按单模型 5 分钟退避会持续撞上游并波及其它模型。
+  // 锁定整账号 30 分钟；到期后由后台探测发一条极小请求验证，成功才放回轮换。
+  { provider: "xiaohuanxiong", text: "200109", accountScope: true, riskControl: true, cooldownMs: XIAOHUANXIONG_RISK_COOLDOWN_MS },
+  { provider: "xiaohuanxiong", text: "异常调用或非官方客户端访问", accountScope: true, riskControl: true, cooldownMs: XIAOHUANXIONG_RISK_COOLDOWN_MS },
   // codex：[1m] 长上下文请求打到没勾选该变体的账号时，后端 400 回复这句——
   // 是账号级能力问题（换号可解），但它以 400 出现会撞进下方「请求自身 4xx
   // 不冷却」的兜底分支，所以必须显式置顶并按长冷却换下一个账号（上游 9f41ee75）。
@@ -139,8 +183,24 @@ export const ERROR_RULES = [
   // 11128 是过载码（还承载 "first message is not system prompt" 这类 body 形状
   // 问题），所以按 provider + 文案限定，不按码分类。executor 已默认带上头族，
   // 这两条是头族回退时的防线。
+  // ⚠️ "request illegal" 这条**只**在文本不含 11140 时才算渠道级（见上方
+  // CODEBUDDY_ACCOUNT_BLOCK_* 注释与下方 11140 账号级规则）：403 [11140] 的
+  // msg 也是 "request illegal"，但它属于单账号风控，绝不能熔断整个渠道。
   { provider: "codebuddy-intl", text: "conversation id missing", channelScope: true, cooldownMs: CHANNEL_BLOCK_MS.short },
-  { provider: "codebuddy-intl", text: "request illegal", channelScope: true, cooldownMs: CHANNEL_BLOCK_MS.short },
+  {
+    provider: "codebuddy-intl",
+    text: "request illegal",
+    excludeText: CODEBUDDY_ACCOUNT_BLOCK_CODE,
+    channelScope: true,
+    cooldownMs: CHANNEL_BLOCK_MS.short,
+  },
+  // CodeBuddy 11140 账号级风控（HTTP 403 `{"code":11140,"msg":"request illegal"}`）：
+  // 只锁被标记的那一个账号 30 分钟（到期单次重探），不连坐 sibling——健康的
+  // Google#ai / Google#dev 照常接流。两条都带 11140 码：一条按 provider 精确
+  // 限定，一条不限定 provider 兜底（另一条渠道/别名出现同码也按账号级处理，
+  // 不会被任何渠道级规则接走）。
+  { provider: "codebuddy-intl", text: CODEBUDDY_ACCOUNT_BLOCK_CODE, cooldownMs: CODEBUDDY_ACCOUNT_BLOCK_COOLDOWN_MS },
+  { text: CODEBUDDY_ACCOUNT_BLOCK_CODE, cooldownMs: CODEBUDDY_ACCOUNT_BLOCK_COOLDOWN_MS },
   { text: "improperly formed request", cooldownMs: COOLDOWN.long },
   // Missing MiMo Desktop session is a CONFIGURATION state (executors/xiaomi-mimo.js),
   // not a transient fault: cooldown 0 = account never locked, combo falls through
@@ -208,6 +268,17 @@ export const ERROR_RULES = [
   { text: "system protection triggered", cooldownMs: BURST_COOLDOWN_MS },
   { text: "limit_burst_rate",         cooldownMs: BURST_COOLDOWN_MS },
   { text: "请求量激增",               cooldownMs: BURST_COOLDOWN_MS },
+  // CodeBuddy INTL 转发 Google 模型的 429：Google 的原文 "usage exceeds frequency
+  // limit, but don't worry, your usage will reset at 2026-12-22 23:36:08 UTC+8,
+  // alternatively, you can switch to the other models…"。文案里没有 "rate limit"
+  // / "too many requests" / "quota exceeded" 任何一条，旧规则表里一条都命不中，
+  // 它会落进末尾 `{ status: 429, backoff: true }` 走 2s 起步的指数退避——锁几秒
+  // 到几分钟就到期，然后立刻再撞同一个 429（NAS 日志 46 次
+  // `locked … 1800s [429]` + 每 10 分钟一轮解/锁循环）。归到 backoff: true 后，
+  // 冷却走 backoffCooldown → extractQuotaResetMs 的「绝对重置墙钟」分支
+  // （24h 封顶），与 Google quotaResetDelay 同档。必须排在下面的通用 rate limit
+  // 规则之前。
+  { text: "usage exceeds frequency limit", backoff: true },
   { text: "rate limit",               backoff: true },
   { text: "too many requests",        backoff: true },
   { text: "quota exceeded",           backoff: true },

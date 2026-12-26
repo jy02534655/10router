@@ -172,9 +172,9 @@ describe("lobsterAIDailyCheckin (state-gated)", () => {
 describe("claimLobsterAIDaily", () => {
   const conn = () => ({ id: "c1", provider: "lobsterai", isActive: true, accessToken: "old-a", refreshToken: "old-r", providerSpecificData: {} });
 
-  it("eligibility: lobsterai, active, not external, with a token", () => {
+  it("eligibility: lobsterai, not external, with a token (incl. manually disabled)", () => {
     expect(isEligibleLobsterAIConnection(conn())).toBe(true);
-    expect(isEligibleLobsterAIConnection({ ...conn(), isActive: false })).toBe(false);
+    expect(isEligibleLobsterAIConnection({ ...conn(), isActive: false })).toBe(true);
     expect(isEligibleLobsterAIConnection({ ...conn(), external: true })).toBe(false);
     expect(isEligibleLobsterAIConnection({ ...conn(), provider: "quwork" })).toBe(false);
     expect(isEligibleLobsterAIConnection({ ...conn(), accessToken: "", refreshToken: "" })).toBe(false);
@@ -347,12 +347,16 @@ describe("runLobsterAICheckinTick", () => {
       ["/actions/check_in", { method: "POST", res: () => ok({ replayed: false, result: { creditsGranted: 100, claimedDays: 1 } }) }],
     ]);
     const results = await runLobsterAICheckinTick({ nowMs: TODAY_MS });
-    expect(results.map((r) => r.id)).toEqual(["fresh"]);
+    expect(results.map((r) => r.id)).toEqual(["fresh", "off"]);
     expect(results[0]).toMatchObject({ status: "checked-in", claimedAmount: 100 });
-    const saved = localDb.updateSettings.mock.calls.at(-1)[0].lobsteraiDailyDone;
+    expect(results[1]).toMatchObject({ status: "checked-in", claimedAmount: 100 });
+    const saved = localDb.updateSettings.mock.calls
+      .map((c) => c[0]?.lobsteraiDailyDone)
+      .filter(Boolean)
+      .at(-1);
     expect(saved.done).toBe("2026-12-04");
     expect(saved.stale).toBeUndefined();
-    expect(Object.keys(saved).sort()).toEqual(["done", "fresh"]);
+    expect(Object.keys(saved).sort()).toEqual(["done", "fresh", "off"]);
   });
 
   it("manual run (skipIfCheckedToday:false) re-checks memoized accounts; failures are not memoized", async () => {
@@ -362,7 +366,11 @@ describe("runLobsterAICheckinTick", () => {
     const results = await runLobsterAICheckinTick({ skipIfCheckedToday: false, nowMs: TODAY_MS });
     expect(results[0]).toMatchObject({ status: "failed", outcome: "failed" });
     expect(results[0].error).toContain("LobsterAI");
-    expect(localDb.updateSettings.mock.calls.at(-1)[0].lobsteraiDailyDone).toEqual({});
+    const saved = localDb.updateSettings.mock.calls
+      .map((c) => c[0]?.lobsteraiDailyDone)
+      .filter(Boolean)
+      .at(-1);
+    expect(saved).toEqual({});
   });
 
   it("returns [] without touching settings when there are no connections", async () => {

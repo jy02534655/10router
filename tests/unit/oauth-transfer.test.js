@@ -331,10 +331,13 @@ describe("transfer buttons placement — single-auth OAuth providers too", () =>
 
   it("renders through one helper gated on oauthTransferOn (not inline copies)", () => {
     expect(page).toContain("const renderOAuthTransferButtons = (className) =>");
-    // The gate must keep BOTH conditions: the toggle and the CN check-in mutual
-    // exclusion that the inline versions had.
+    // The gate keeps the transfer toggle; the old check-in mutual exclusion
+    // is retired (check-in and Import/Export show together, 2026-12-23).
     const def = page.match(/const renderOAuthTransferButtons[\s\S]{0,140}/)?.[0] || "";
-    expect(def).toContain("oauthTransferOn && !codeBuddyCheckinOn");
+    // 2026-12-23: the check-in block and Import/Export show together — the
+    // old mutual exclusion (`!codeBuddyCheckinOn`) is gone from the helper.
+    expect(def).not.toContain("!codeBuddyCheckinOn");
+    expect(def).toContain("oauthTransferOn && supportsTransfer");
     // No leftover inline conditional JSX blocks anywhere.
     expect(page).not.toMatch(/\{\s*\(oauthTransferOn && !codeBuddyCheckinOn\) && \(/);
   });
@@ -564,5 +567,81 @@ describe("accountTransfer: Qoder web-session probe at import (issue #44)", () =>
     const res = await mod.importAccounts("meoo", [{ name: "No key" }]);
     expect(res.failed).toBe(1);
     expect(res.results[0].error).toContain("Missing accessToken");
+  });
+});
+
+describe("accountTransfer: QuWork llm_token from the transfer envelope (issue #222)", () => {
+  const originalDataDir = process.env.DATA_DIR;
+  let tempDir;
+  let mod;
+  let connRepo;
+
+  beforeAll(async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "10router-transfer-quwork-"));
+    process.env.DATA_DIR = tempDir;
+    vi.resetModules();
+    const db = await import("@/lib/db/index.js");
+    await db.initDb();
+    mod = await import("../../src/lib/oauth/accountTransfer.js");
+    connRepo = await import("@/lib/db/repos/connectionsRepo.js");
+  });
+
+  afterAll(() => {
+    process.env.DATA_DIR = originalDataDir;
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch { /* best-effort on Windows */ }
+  });
+
+  it("writes meta.quworkLlmToken (CreditDaddy envelope) into the connection apiKey", async () => {
+    const res = await mod.importAccounts("quwork", [
+      {
+        name: "QuWork (138****0001)",
+        authType: "oauth",
+        accessToken: "acc-token-1",
+        refreshToken: "acc-token-1",
+        meta: { quworkLlmToken: "sk-quwork-llm-1", quworkPhone: "13800000001" },
+        providerSpecificData: { creditDaddySync: true },
+      },
+    ]);
+    expect(res.imported).toBe(1);
+    expect(res.failed).toBe(0);
+    const conn = await connRepo.getProviderConnectionById(res.results[0].id);
+    expect(conn.apiKey).toBe("sk-quwork-llm-1");
+    expect(conn.accessToken).toBe("acc-token-1");
+    expect(conn.refreshToken).toBe("acc-token-1");
+    expect(conn.authType).toBe("oauth");
+  });
+
+  it("accepts a top-level llmToken and a native-export apiKey as well", async () => {
+    const viaLlmToken = await mod.importAccounts("quwork", [
+      { name: "Top", authType: "oauth", accessToken: "acc-2", llmToken: "sk-quwork-llm-2" },
+    ]);
+    expect(viaLlmToken.imported).toBe(1);
+    expect((await connRepo.getProviderConnectionById(viaLlmToken.results[0].id)).apiKey).toBe("sk-quwork-llm-2");
+
+    const viaApiKey = await mod.importAccounts("quwork", [
+      { name: "Native", authType: "oauth", accessToken: "acc-3", apiKey: "sk-quwork-llm-3" },
+    ]);
+    expect(viaApiKey.imported).toBe(1);
+    expect((await connRepo.getProviderConnectionById(viaApiKey.results[0].id)).apiKey).toBe("sk-quwork-llm-3");
+  });
+
+  it("buildExportAccounts carries apiKey so a self → self re-import keeps the inference key", () => {
+    const accounts = mod.buildExportAccounts("quwork", [
+      { authType: "oauth", accessToken: "acc-x", refreshToken: "acc-x", apiKey: "sk-quwork-llm-x", name: "X" },
+    ]);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0].apiKey).toBe("sk-quwork-llm-x");
+  });
+
+  it("does not touch apiKey for other oauth providers even if the envelope carries one", async () => {
+    const res = await mod.importAccounts("gemini-guard", [
+      { name: "G", authType: "oauth", accessToken: "g-tok-guard", meta: { quworkLlmToken: "sk-not-for-gemini" } },
+    ]);
+    expect(res.imported).toBe(1);
+    const conn = await connRepo.getProviderConnectionById(res.results[0].id);
+    expect(conn.apiKey).toBeFalsy();
+    expect((await connRepo.getProviderConnections({ provider: "gemini-guard" })).some((c) => c.apiKey === "sk-not-for-gemini")).toBe(false);
   });
 });

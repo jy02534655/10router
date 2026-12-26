@@ -1,8 +1,9 @@
 import { getProviderConnections, validateApiKey, updateProviderConnection, getSettings, getProxyPools, getProviderConnectionById } from "@/lib/localDb";
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
-import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getModelLockUntil, channelBlockRemainingMs, isNeedsReauthCooling, NEEDS_REAUTH_STATUS, MODEL_LOCK_ALL, MODEL_LOCK_PREFIX, extractQuotaResetMs } from "open-sse/services/accountFallback.js";
-import { MAX_RATE_LIMIT_COOLDOWN_MS, MAX_QUOTA_COOLDOWN_MS, BURST_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
+import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getModelLockUntil, channelBlockRemainingMs, isNeedsReauthCooling, NEEDS_REAUTH_STATUS, MODEL_LOCK_ALL, MODEL_LOCK_PREFIX, extractQuotaResetMs, RISK_CONTROL_NEXT_PROBE_FIELD, RISK_CONTROL_FLAGGED_AT_FIELD, RISK_CONTROL_LAST_PROBE_AT_FIELD, RISK_CONTROL_LAST_PROBE_ERROR_FIELD, RISK_CONTROL_CLEAR_FIELDS } from "open-sse/services/accountFallback.js";
+import { MAX_RATE_LIMIT_COOLDOWN_MS, MAX_QUOTA_COOLDOWN_MS, BURST_COOLDOWN_MS, RISK_CONTROL_PROBE_GRACE_MS } from "open-sse/config/errorConfig.js";
 import { computeCooldownMs, getDefaultCooldownConfig, scopeKindForCategory } from "open-sse/services/errorRouter.js";
+import { findResetClock } from "open-sse/utils/quotaResetTime.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getUsageForProvider } from "open-sse/services/usage.js";
 import { extractEarliestPackageExpiry, extractDisplayPackageExpiry } from "open-sse/services/usage/expiryExtractor.js";
@@ -1099,7 +1100,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   const githubResetAtMs = githubMonthlyResetMs(status, errorText, provider);
 
   // Provider-specific precise cooldown (e.g. codex usage_limit_reached resets_at) overrides backoff
-  let shouldFallback, cooldownMs, newBackoffLevel, channelScope = false;
+  let shouldFallback, cooldownMs, newBackoffLevel, channelScope = false, accountScope = false, riskControl = false;
   if (githubResetAtMs) {
     shouldFallback = true;
     cooldownMs = githubResetAtMs - Date.now();
@@ -1126,7 +1127,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
     newBackoffLevel = 0;
     channelScope = false;
   } else {
-    ({ shouldFallback, cooldownMs, newBackoffLevel, channelScope } = checkFallbackError(status, errorText, backoffLevel, resolveProviderId(provider)));
+    ({ shouldFallback, cooldownMs, newBackoffLevel, channelScope, accountScope = false, riskControl = false } = checkFallbackError(status, errorText, backoffLevel, resolveProviderId(provider)));
   }
   // 账号级停用识别：统一升级为整账号锁并按上游恢复时间冷却（1 小时起，24 小时封顶）。
   const accountDisabledClass = autoClassifyError({ status, errorText });
@@ -1208,7 +1209,19 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   // Verification URLs (e.g. Google VALIDATION_REQUIRED) can easily exceed 600 characters.
   const reason = typeof errorText === "string" ? errorText.slice(0, 1000) : "Provider error";
   // 账号停用属于整账号状态，写账号级锁而不是仅锁触发模型。
-  const lockModel = githubResetAtMs || accountDisabled ? null : model;
+  const lockModel = githubResetAtMs || accountDisabled || accountScope ? null : model;
+  const nowMs = Date.now();
+  const riskUpdate = {};
+  if (riskControl) {
+    const probeAtMs = nowMs + cooldownMs;
+    // Keep modelLock___all just past the probe due time so the background
+    // probe (not an impatient user request) owns the single recovery attempt.
+    cooldownMs += RISK_CONTROL_PROBE_GRACE_MS;
+    riskUpdate[RISK_CONTROL_NEXT_PROBE_FIELD] = new Date(probeAtMs).toISOString();
+    riskUpdate[RISK_CONTROL_FLAGGED_AT_FIELD] = conn?.[RISK_CONTROL_FLAGGED_AT_FIELD] || new Date(nowMs).toISOString();
+    riskUpdate[RISK_CONTROL_LAST_PROBE_AT_FIELD] = null;
+    riskUpdate[RISK_CONTROL_LAST_PROBE_ERROR_FIELD] = null;
+  }
   const lockUpdate = buildModelLockUpdate(lockModel, cooldownMs);
 
   // The account-level testStatus is only honest for an ACCOUNT-wide lock.
@@ -1225,6 +1238,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
 
   await updateProviderConnection(connectionId, {
     ...lockUpdate,
+    ...riskUpdate,
     ...(isAccountLock ? { testStatus: "unavailable" } : {}),
     lastError: reason,
     errorCode: status,
@@ -1283,6 +1297,7 @@ export async function clearAccountError(connectionId, currentConnection, model =
 
   // Only reset error state if no active locks remain
   if (remainingActiveLocks.length === 0) {
+    Object.assign(clearObj, RISK_CONTROL_CLEAR_FIELDS);
     // "needs-reauth" is not a request-scoped error: it says the refresh token is
     // dead, and one successful request on a still-valid access token does not
     // revive it. Keep the mark (and the reason text that explains it) until a
@@ -1572,16 +1587,46 @@ function hasQuotaCapacity(quotas) {
   return measured.length > 0 && measured.every((v) => v > 0);
 }
 
+// CodeBuddy CN / INTL 的 usage.quotas 是月包/积分资源包余额——它证明的是
+// 「包还有钱」，不是「频率限流桶已放行」：上游 429 的窗口由服务端按模型
+// 独立计（CodeBuddy INTL 转发 Google 模型原文 "usage exceeds frequency
+// limit … your usage will reset at 2026-12-22 23:36:08 UTC+8"），包余额
+// 与它无关。NAS 实测：usage 每 10 分钟一轮刷新，每次都「有余额」→ 把
+// 20 分钟后的频率限流锁提前解掉 → 下一轮请求立刻再撞 429，全天 46 次
+// `locked … 1800s [429]` + 34 次 `released 1 429 lock(s)` 的误解锁循环。
+// 所以 CodeBuddy 的 429 锁只由两条放行路径释放：
+//   (a) 锁自然过期（activeLocks 里没有它，走 stale 清理）；
+//   (b) 上游自己说重置时间已过（lastError 里的 "will reset at …" 墙钟）。
+// 其余错误（402 欠费、403 风控、401 过期）的恢复不在此函数范围内——errorCode
+// 不是 429 就直接不进这段，不受影响。
+const CODEBUDDY_FREQUENCY_PROVIDERS = new Set(["codebuddy-cn", "codebuddy-intl"]);
+
+/**
+ * Whether the upstream reset clock recorded on `conn.lastError` is already
+ * past. CodeBuddy frequency-limit locks carry "usage will reset at 2026-12-22
+ * 23:36:08 UTC+8" in their message; once that moment has passed the bucket is
+ * free and the lock may be released ahead of its (capped) expiry.
+ */
+function isCodeBuddyResetClockPast(conn, now) {
+  const resetClock = findResetClock(conn?.lastError || "");
+  return resetClock !== null && resetClock.epochMs <= now;
+}
+
 /**
  * Whether the fresh usage read proves the limit behind this lock key is free.
  * Claude's model-specific weekly windows are matched by lock key; other
  * providers use their normal quota objects (Codex carries limitReached).
  */
-function isLockReleasedByUsage(provider, usage, lockKey) {
+function isLockReleasedByUsage(provider, usage, lockKey, conn = null, now = Date.now()) {
   if (provider === "codex") return usage.limitReached === false;
   if (provider === "claude") {
     const model = lockKey === MODEL_LOCK_ALL ? null : lockKey.slice(MODEL_LOCK_PREFIX.length);
     return isClaudeUsageAvailable(usage, model);
+  }
+  // CodeBuddy: the package balance says nothing about the frequency bucket —
+  // only an already-past upstream reset clock releases the lock early.
+  if (CODEBUDDY_FREQUENCY_PROVIDERS.has(provider)) {
+    return isCodeBuddyResetClockPast(conn, now);
   }
   return hasQuotaCapacity(usage.quotas);
 }
@@ -1596,14 +1641,20 @@ export async function releaseRateLimitFromUsage(connectionId, usage, readStarted
   const now = Date.now();
   const lockKeys = Object.keys(conn).filter((k) => k.startsWith(MODEL_LOCK_PREFIX) && conn[k]);
   const activeLocks = lockKeys.filter((k) => new Date(conn[k]).getTime() > now);
+  const isCodeBuddy = CODEBUDDY_FREQUENCY_PROVIDERS.has(conn.provider);
   let released;
   if (activeLocks.length) {
-    released = activeLocks.filter((k) => isLockReleasedByUsage(conn.provider, usage, k));
+    released = activeLocks.filter((k) => isLockReleasedByUsage(conn.provider, usage, k, conn, now));
     if (released.length === 0) return false;
   } else {
     // Locks already expired but the 429 status stayed: clear it only when the
-    // usage read actually proves capacity.
-    if (!isLockReleasedByUsage(conn.provider, usage, MODEL_LOCK_ALL)) return false;
+    // usage read actually proves capacity (CodeBuddy: only once the reset
+    // clock upstream named has passed).
+    if (isCodeBuddy) {
+      if (!isCodeBuddyResetClockPast(conn, now)) return false;
+    } else if (!isLockReleasedByUsage(conn.provider, usage, MODEL_LOCK_ALL, conn, now)) {
+      return false;
+    }
     released = [];
   }
 

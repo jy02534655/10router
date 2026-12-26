@@ -64,6 +64,9 @@ export default function Badge({
   pulse = false,
   icon,
   className,
+  // Native span attributes (title / aria-label / data-*) pass through, so a
+  // badge can carry a tooltip without the caller wrapping it.
+  ...rest
 }) {
   // 如果传入了 tone，优先用 tone 映射到 variant。
   const effectiveVariant = tone && toneToVariant[tone] ? toneToVariant[tone] : variant;
@@ -77,6 +80,7 @@ export default function Badge({
         sizes[size],
         className
       )}
+      {...rest}
     >
       {dot && (
         <span

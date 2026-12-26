@@ -1,10 +1,11 @@
 // Re-export from open-sse with localDb integration
 import { getModelAliases, getComboByName, getProviderNodes } from "@/lib/localDb";
+import { getDisabledModels } from "@/lib/disabledModelsDb";
 import { parseModel as parseModelCore, resolveModelAliasFromMap, resolveModelAliasCore, getModelInfoCore, isCodexBareSlug } from "open-sse/services/model.js";
 import { ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, OPENAI_COMPATIBLE_PREFIX } from "@/shared/constants/providers.js";
 import { buildProviderNodeLookup, toPublicModelId } from "@/lib/optimizer/providerModelId.js";
 import { filterDisabledComboModels } from "open-sse/services/combo.js";
-import REGISTRY from "open-sse/providers/registry/index.js";
+import { getProviderNames } from "@/shared/utils/providerNames";
 
 // Local provider alias overrides (HMR-friendly, applied on top of open-sse map)
 const LOCAL_PROVIDER_ALIASES = {
@@ -12,12 +13,11 @@ const LOCAL_PROVIDER_ALIASES = {
   "xiaomi-tokenplan": "xiaomi-tokenplan",
 };
 
-const RESERVED_PROVIDER_PREFIXES = new Set(Object.keys(LOCAL_PROVIDER_ALIASES));
-for (const entry of REGISTRY) {
-  RESERVED_PROVIDER_PREFIXES.add(entry.id);
-  if (entry.alias) RESERVED_PROVIDER_PREFIXES.add(entry.alias);
-  for (const alias of entry.aliases || []) RESERVED_PROVIDER_PREFIXES.add(alias);
-}
+// One shared registry walk (src/shared/utils/providerNames.js) decides which
+// names belong to a built-in provider — the node-prefix guard
+// (src/shared/utils/providerPrefix.js) and this routing guard must agree, or a
+// node prefix that the router hijacks can still be created (issue #227/#228).
+const RESERVED_PROVIDER_PREFIXES = getProviderNames().names;
 
 export function parseModel(modelStr) {
   const parsed = parseModelCore(modelStr);
@@ -121,16 +121,27 @@ export async function resolvePublicModelId(provider, model) {
 
 /**
  * Check if model is a combo and get models list
+ * @param {string} modelStr
+ * @param {{ includeGlobalDisabled?: boolean }} [options]
  * @returns {Promise<string[]|null>} Array of models or null if not a combo
  */
-export async function getComboModels(modelStr) {
+export async function getComboModels(modelStr, { includeGlobalDisabled = true } = {}) {
   // Only check if it's not in provider/model format
   if (modelStr.includes("/")) return null;
 
   const combo = await getComboByName(modelStr);
   if (combo && combo.models && combo.models.length > 0) {
-    // issue #91 方案 A：过滤手动禁用的条目（旁挂 disabledModels，models 排序位不动）
-    return filterDisabledComboModels(combo.models, combo.disabledModels);
+    let globalDisabled = null;
+    if (includeGlobalDisabled) {
+      try {
+        globalDisabled = await getDisabledModels();
+      } catch {
+        // Fail-open if disabledModels store isn't initialized in lightweight callers/tests
+        globalDisabled = null;
+      }
+    }
+    // issue #91 方案 A + global disabledModels 联动过滤（models 排序位不动）
+    return filterDisabledComboModels(combo.models, combo.disabledModels, globalDisabled);
   }
   return null;
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getSettings, updateSettings, setProviderStrategyOverride } from "@/lib/localDb";
+import { getSettings, updateSettings, setProviderStrategyOverride, setComboStrategyOverride } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { resetComboRotation } from "open-sse/services/combo.js";
 import { accountSessions } from "open-sse/services/sessionAffinity.js";
@@ -26,11 +26,17 @@ export async function GET() {
     
     const enableRequestLogs = process.env.ENABLE_REQUEST_LOGS === "true";
     const enableTranslator = process.env.ENABLE_TRANSLATOR === "true";
-    
-    return NextResponse.json({ 
-      ...safeSettings, 
+    // Effective state of the 11128 redacted shape diagnostic: the settings
+    // toggle OR the legacy env var (so the UI can show "on via env" when the
+    // toggle itself is off).
+    const debugCbRequestShapeEnv = process.env.DEBUG_CB_REQUEST_SHAPE === "1"
+      || process.env.DEBUG_CB_REQUEST_SHAPE === "true";
+
+    return NextResponse.json({
+      ...safeSettings,
       enableRequestLogs,
       enableTranslator,
+      debugCbRequestShapeEnv,
       hasPassword: !!password
     }, { headers: SETTINGS_RESPONSE_HEADERS });
   } catch (error) {
@@ -128,6 +134,18 @@ export async function PATCH(request) {
       }
     }
 
+    // Mirror providerStrategyPatch for combos so concurrent strategy/router edits
+    // on different combos never overwrite each other via full-map PATCH.
+    const comboStrategyPatch = body.comboStrategyPatch;
+    delete body.comboStrategyPatch;
+    const patchedComboNames = [];
+    if (comboStrategyPatch && typeof comboStrategyPatch === "object" && !Array.isArray(comboStrategyPatch)) {
+      for (const [comboName, override] of Object.entries(comboStrategyPatch)) {
+        await setComboStrategyOverride(comboName, override);
+        patchedComboNames.push(comboName);
+      }
+    }
+
     const settings = await updateSettings(body);
     if ("fallbackStrategy" in body || "providerStrategies" in body) accountSessions.reset();
     else if (strategyPatch && typeof strategyPatch === "object" && !Array.isArray(strategyPatch)) {
@@ -157,6 +175,8 @@ export async function PATCH(request) {
       Object.prototype.hasOwnProperty.call(body, "comboStrategies")
     ) {
       resetComboRotation();
+    } else if (patchedComboNames.length > 0) {
+      for (const name of patchedComboNames) resetComboRotation(name);
     }
 
     if (
@@ -176,7 +196,8 @@ export async function PATCH(request) {
     // turning it off later needs no extra wiring. Module is idempotent.
     if (
       (Object.prototype.hasOwnProperty.call(body, "codeBuddyCheckin") && settings.codeBuddyCheckin === true) ||
-      (Object.prototype.hasOwnProperty.call(body, "codeBuddyCompensation") && settings.codeBuddyCompensation === true)
+      (Object.prototype.hasOwnProperty.call(body, "codeBuddyCompensation") && settings.codeBuddyCompensation === true) ||
+      (Object.prototype.hasOwnProperty.call(body, "codeBuddyIntlCheckin") && settings.codeBuddyIntlCheckin === true)
     ) {
       import("@/sse/services/codebuddyCheckin.js")
         .then(({ startCodebuddyCheckin }) => startCodebuddyCheckin())
