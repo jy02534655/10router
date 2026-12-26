@@ -1,0 +1,3971 @@
+{
+  "version": 1,
+  "head": "4c2a6e88d5015a7cb142053da59ec5b9c00b72ed",
+  "modulesChanged": [],
+  "unmapped": [],
+  "warnings": [
+    "自动发现 9 个未登记目录：src/app/api/auth、src/app/api/gateway-probe、src/app/api/headroom、src/app/api/locale、src/app/api/mcp、src/app/api/network、src/app/api/oauth、src/app/api/shutdown、src/app/api/tunnel；已挂通用契约用例，登记到 registry.mjs 后可补业务用例"
+  ],
+  "excluded": [
+    {
+      "id": "cloud-sync",
+      "name": "云端同步",
+      "reason": "外部云端同步服务，本地不做功能测试；仅允许静态引用检查"
+    }
+  ],
+  "modules": [
+    {
+      "id": "endpoint-keys",
+      "name": "端点与密钥",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/keys"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/endpoint"
+      ],
+      "routes": [
+        "src/app/api/keys/route.js",
+        "src/app/api/keys/[id]/route.js"
+      ],
+      "smoke": [
+        "/api/keys"
+      ],
+      "caseFile": "tests/automation/cases/keys.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/keys/rotate/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/keys/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/keys/[id]/route.js",
+          "methods": [
+            "GET",
+            "PUT",
+            "DELETE"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:endpoint-keys",
+          "kind": "route-contract",
+          "name": "路由契约（3 个 route.js）",
+          "apiDirs": [
+            "src/app/api/keys"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/keys/rotate/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/keys/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/keys/[id]/route.js",
+              "methods": [
+                "GET",
+                "PUT",
+                "DELETE"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/endpoint",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/endpoint/page.js",
+          "file": "src/app/(dashboard)/dashboard/endpoint/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:endpoint-keys:/api/keys",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/keys",
+          "path": "/api/keys",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "providers",
+      "name": "供应商与连接",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/providers",
+        "src/app/api/provider-nodes"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/providers"
+      ],
+      "routes": [
+        "src/app/api/providers/route.js",
+        "src/app/api/providers/[id]/route.js",
+        "src/app/api/provider-nodes/route.js",
+        "src/app/api/provider-nodes/[id]/route.js"
+      ],
+      "smoke": [
+        "/api/providers",
+        "/api/provider-nodes"
+      ],
+      "caseFile": "tests/automation/cases/providers.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/providers/client/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/kilo/free-models/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/suggested-models/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/test-batch/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/validate/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/[id]/models/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/[id]/route.js",
+          "methods": [
+            "GET",
+            "PUT",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/[id]/test/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/providers/[id]/test-models/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/provider-nodes/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/provider-nodes/validate/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/provider-nodes/[id]/route.js",
+          "methods": [
+            "PUT",
+            "DELETE"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:providers",
+          "kind": "route-contract",
+          "name": "路由契约（13 个 route.js）",
+          "apiDirs": [
+            "src/app/api/providers",
+            "src/app/api/provider-nodes"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/providers/client/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/kilo/free-models/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/suggested-models/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/test-batch/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/validate/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/[id]/models/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/[id]/route.js",
+              "methods": [
+                "GET",
+                "PUT",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/[id]/test/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/providers/[id]/test-models/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/provider-nodes/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/provider-nodes/validate/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/provider-nodes/[id]/route.js",
+              "methods": [
+                "PUT",
+                "DELETE"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/providers",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/providers/page.js",
+          "file": "src/app/(dashboard)/dashboard/providers/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:providers:/api/providers",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/providers",
+          "path": "/api/providers",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:providers:/api/provider-nodes",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/provider-nodes",
+          "path": "/api/provider-nodes",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "combos",
+      "name": "组合与适配器",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/combos"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/combos"
+      ],
+      "routes": [
+        "src/app/api/combos/route.js",
+        "src/app/api/combos/[id]/route.js"
+      ],
+      "smoke": [
+        "/api/combos"
+      ],
+      "caseFile": "tests/automation/cases/combos.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/combos/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/combos/[id]/route.js",
+          "methods": [
+            "GET",
+            "PUT",
+            "DELETE"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:combos",
+          "kind": "route-contract",
+          "name": "路由契约（2 个 route.js）",
+          "apiDirs": [
+            "src/app/api/combos"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/combos/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/combos/[id]/route.js",
+              "methods": [
+                "GET",
+                "PUT",
+                "DELETE"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/combos",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/combos/page.js",
+          "file": "src/app/(dashboard)/dashboard/combos/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:combos:/api/combos",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/combos",
+          "path": "/api/combos",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "optimizer",
+      "name": "智能路由",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/optimizer"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/optimizer"
+      ],
+      "routes": [
+        "src/app/api/optimizer/route.js"
+      ],
+      "smoke": [
+        "/api/optimizer"
+      ],
+      "caseFile": "tests/automation/cases/optimizer.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/optimizer/analysis-records/route.js",
+          "methods": [
+            "GET",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/assessments/route.js",
+          "methods": [
+            "GET",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/evaluate/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/generate/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/logs/import/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rate-limits/route.js",
+          "methods": [
+            "GET",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/route.js",
+          "methods": [
+            "GET",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/routing-decisions/route.js",
+          "methods": [
+            "GET",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rules/audit/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rules/clear/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rules/jobs/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rules/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rules/trace/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rules/traces/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rules/[ruleId]/restore/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/rules/[ruleId]/route.js",
+          "methods": [
+            "GET",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/runs/route.js",
+          "methods": [
+            "GET",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/runs/[id]/cancel/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/runs/[id]/pause/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/runs/[id]/resume/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/optimizer/runs/[id]/route.js",
+          "methods": [
+            "GET",
+            "DELETE"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:optimizer",
+          "kind": "route-contract",
+          "name": "路由契约（21 个 route.js）",
+          "apiDirs": [
+            "src/app/api/optimizer"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/optimizer/analysis-records/route.js",
+              "methods": [
+                "GET",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/assessments/route.js",
+              "methods": [
+                "GET",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/evaluate/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/generate/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/logs/import/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rate-limits/route.js",
+              "methods": [
+                "GET",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/route.js",
+              "methods": [
+                "GET",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/routing-decisions/route.js",
+              "methods": [
+                "GET",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rules/audit/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rules/clear/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rules/jobs/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rules/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rules/trace/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rules/traces/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rules/[ruleId]/restore/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/rules/[ruleId]/route.js",
+              "methods": [
+                "GET",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/runs/route.js",
+              "methods": [
+                "GET",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/runs/[id]/cancel/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/runs/[id]/pause/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/runs/[id]/resume/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/optimizer/runs/[id]/route.js",
+              "methods": [
+                "GET",
+                "DELETE"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/optimizer",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/optimizer/page.js",
+          "file": "src/app/(dashboard)/dashboard/optimizer/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:optimizer:/api/optimizer",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/optimizer",
+          "path": "/api/optimizer",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "model-tools",
+      "name": "模型工具",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/model-tools"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/model-tools"
+      ],
+      "routes": [
+        "src/app/api/model-tools/route.js"
+      ],
+      "smoke": [
+        "/api/model-tools"
+      ],
+      "caseFile": "tests/automation/cases/model-tools.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/model-tools/route.js",
+          "methods": [
+            "GET",
+            "PATCH"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:model-tools",
+          "kind": "route-contract",
+          "name": "路由契约（1 个 route.js）",
+          "apiDirs": [
+            "src/app/api/model-tools"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/model-tools/route.js",
+              "methods": [
+                "GET",
+                "PATCH"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/model-tools",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/model-tools/page.js",
+          "file": "src/app/(dashboard)/dashboard/model-tools/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:model-tools:/api/model-tools",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/model-tools",
+          "path": "/api/model-tools",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "usage",
+      "name": "用量统计",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/usage"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/usage"
+      ],
+      "routes": [
+        "src/app/api/usage/dashboard/route.js",
+        "src/app/api/usage/history/route.js",
+        "src/app/api/usage/logs/route.js",
+        "src/app/api/usage/request-logs/route.js"
+      ],
+      "smoke": [
+        "/api/usage/dashboard",
+        "/api/usage/history",
+        "/api/usage/logs",
+        "/api/usage/request-logs"
+      ],
+      "caseFile": "tests/automation/cases/usage.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/usage/chart/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/dashboard/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/history/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/logs/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/providers/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/quotas/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/request-details/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/request-logs/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/stats/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/stream/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/claude-reset/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/codex-reset-credits/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/lingxi-checkin/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/lobsterai-checkin/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/lobsterai-invite/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/meoo-daily-claim/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/quwork-daily-claim/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/usage/[connectionId]/xiaohuanxiong-daily-claim/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:usage",
+          "kind": "route-contract",
+          "name": "路由契约（19 个 route.js）",
+          "apiDirs": [
+            "src/app/api/usage"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/usage/chart/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/dashboard/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/history/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/logs/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/providers/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/quotas/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/request-details/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/request-logs/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/stats/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/stream/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/claude-reset/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/codex-reset-credits/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/lingxi-checkin/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/lobsterai-checkin/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/lobsterai-invite/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/meoo-daily-claim/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/quwork-daily-claim/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/usage/[connectionId]/xiaohuanxiong-daily-claim/route.js",
+              "methods": [
+                "POST"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/usage",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/usage/page.js",
+          "file": "src/app/(dashboard)/dashboard/usage/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:usage:/api/usage/dashboard",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/usage/dashboard",
+          "path": "/api/usage/dashboard",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:usage:/api/usage/history",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/usage/history",
+          "path": "/api/usage/history",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:usage:/api/usage/logs",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/usage/logs",
+          "path": "/api/usage/logs",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:usage:/api/usage/request-logs",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/usage/request-logs",
+          "path": "/api/usage/request-logs",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "quota",
+      "name": "配额追踪",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/external-quota"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/quota"
+      ],
+      "routes": [
+        "src/app/api/external-quota/[source]/route.js"
+      ],
+      "smoke": [],
+      "caseFile": "tests/automation/cases/quota.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/external-quota/[source]/route.js",
+          "methods": [
+            "POST",
+            "DELETE"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:quota",
+          "kind": "route-contract",
+          "name": "路由契约（1 个 route.js）",
+          "apiDirs": [
+            "src/app/api/external-quota"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/external-quota/[source]/route.js",
+              "methods": [
+                "POST",
+                "DELETE"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/quota",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/quota/page.js",
+          "file": "src/app/(dashboard)/dashboard/quota/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "cli-tools",
+      "name": "CLI 工具",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/cli-tools"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/cli-tools"
+      ],
+      "routes": [
+        "src/app/api/cli-tools/all-statuses/route.js",
+        "src/app/api/cli-tools/claude-settings/route.js"
+      ],
+      "smoke": [
+        "/api/cli-tools/all-statuses"
+      ],
+      "caseFile": "tests/automation/cases/cli-tools.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/cli-tools/all-statuses/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/antigravity-mitm/alias/route.js",
+          "methods": [
+            "GET",
+            "PUT"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/antigravity-mitm/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/claude-profiles/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/claude-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/cline-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/codex-profiles/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/codex-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/copilot-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/cowork-mcp-registry/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/cowork-mcp-tools/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/cowork-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/deepseek-tui-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/devin-settings/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/droid-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/grok-build-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/hermes-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/jcode-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/kilo-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/openclaw-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/cli-tools/opencode-settings/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "PATCH",
+            "DELETE"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:cli-tools",
+          "kind": "route-contract",
+          "name": "路由契约（21 个 route.js）",
+          "apiDirs": [
+            "src/app/api/cli-tools"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/cli-tools/all-statuses/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/antigravity-mitm/alias/route.js",
+              "methods": [
+                "GET",
+                "PUT"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/antigravity-mitm/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/claude-profiles/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/claude-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/cline-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/codex-profiles/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/codex-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/copilot-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/cowork-mcp-registry/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/cowork-mcp-tools/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/cowork-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/deepseek-tui-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/devin-settings/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/droid-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/grok-build-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/hermes-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/jcode-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/kilo-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/openclaw-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/cli-tools/opencode-settings/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/cli-tools",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/cli-tools/page.js",
+          "file": "src/app/(dashboard)/dashboard/cli-tools/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:cli-tools:/api/cli-tools/all-statuses",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/cli-tools/all-statuses",
+          "path": "/api/cli-tools/all-statuses",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "proxy-pools",
+      "name": "代理池",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/proxy-pools"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/proxy-pools"
+      ],
+      "routes": [
+        "src/app/api/proxy-pools/route.js",
+        "src/app/api/proxy-pools/[id]/route.js"
+      ],
+      "smoke": [
+        "/api/proxy-pools"
+      ],
+      "caseFile": "tests/automation/cases/proxy-pools.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/proxy-pools/cloudflare-deploy/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/proxy-pools/deno-deploy/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/proxy-pools/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/proxy-pools/vercel-deploy/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/proxy-pools/[id]/route.js",
+          "methods": [
+            "GET",
+            "PUT",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/proxy-pools/[id]/test/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:proxy-pools",
+          "kind": "route-contract",
+          "name": "路由契约（6 个 route.js）",
+          "apiDirs": [
+            "src/app/api/proxy-pools"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/proxy-pools/cloudflare-deploy/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/proxy-pools/deno-deploy/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/proxy-pools/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/proxy-pools/vercel-deploy/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/proxy-pools/[id]/route.js",
+              "methods": [
+                "GET",
+                "PUT",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/proxy-pools/[id]/test/route.js",
+              "methods": [
+                "POST"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/proxy-pools",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/proxy-pools/page.js",
+          "file": "src/app/(dashboard)/dashboard/proxy-pools/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:proxy-pools:/api/proxy-pools",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/proxy-pools",
+          "path": "/api/proxy-pools",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "translator",
+      "name": "翻译器",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/translator"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/translator"
+      ],
+      "routes": [
+        "src/app/api/translator/load/route.js",
+        "src/app/api/translator/save/route.js"
+      ],
+      "smoke": [],
+      "caseFile": "tests/automation/cases/translator.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/translator/console-logs/route.js",
+          "methods": [
+            "GET",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/translator/console-logs/stream/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/translator/load/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/translator/save/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/translator/send/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/translator/translate/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:translator",
+          "kind": "route-contract",
+          "name": "路由契约（6 个 route.js）",
+          "apiDirs": [
+            "src/app/api/translator"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/translator/console-logs/route.js",
+              "methods": [
+                "GET",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/translator/console-logs/stream/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/translator/load/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/translator/save/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/translator/send/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/translator/translate/route.js",
+              "methods": [
+                "POST"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/translator",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/translator/page.js",
+          "file": "src/app/(dashboard)/dashboard/translator/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "console-log",
+      "name": "控制台日志",
+      "auto": false,
+      "apiDirs": [],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/console-log"
+      ],
+      "routes": [
+        "src/app/api/usage/logs/route.js"
+      ],
+      "smoke": [
+        "/api/usage/logs"
+      ],
+      "caseFile": "tests/automation/cases/console-log.case.js",
+      "changedFiles": [],
+      "apiFiles": [],
+      "cases": [
+        {
+          "id": "page:src/app/(dashboard)/dashboard/console-log",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/console-log/page.js",
+          "file": "src/app/(dashboard)/dashboard/console-log/page.js",
+          "exists": true
+        },
+        {
+          "id": "smoke:console-log:/api/usage/logs",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/usage/logs",
+          "path": "/api/usage/logs",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "设置与安全",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/settings",
+        "src/app/api/security"
+      ],
+      "pageDirs": [],
+      "routes": [
+        "src/app/api/settings/route.js",
+        "src/app/api/settings/require-login/route.js",
+        "src/app/api/security/status/route.js"
+      ],
+      "smoke": [
+        "/api/settings",
+        "/api/settings/require-login",
+        "/api/security/status"
+      ],
+      "caseFile": "tests/automation/cases/settings.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/settings/database/import-usage/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/settings/database/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/settings/proxy-test/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/settings/require-login/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/settings/route.js",
+          "methods": [
+            "GET",
+            "PATCH"
+          ]
+        },
+        {
+          "file": "src/app/api/security/status/route.js",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:settings",
+          "kind": "route-contract",
+          "name": "路由契约（6 个 route.js）",
+          "apiDirs": [
+            "src/app/api/settings",
+            "src/app/api/security"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/settings/database/import-usage/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/settings/database/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/settings/proxy-test/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/settings/require-login/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/settings/route.js",
+              "methods": [
+                "GET",
+                "PATCH"
+              ]
+            },
+            {
+              "file": "src/app/api/security/status/route.js",
+              "methods": [
+                "GET"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "smoke:settings:/api/settings",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/settings",
+          "path": "/api/settings",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:settings:/api/settings/require-login",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/settings/require-login",
+          "path": "/api/settings/require-login",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:settings:/api/security/status",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/security/status",
+          "path": "/api/security/status",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "catalog",
+      "name": "公告/标签/价格目录",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/announcements",
+        "src/app/api/tags",
+        "src/app/api/pricing"
+      ],
+      "pageDirs": [],
+      "routes": [
+        "src/app/api/announcements/route.js",
+        "src/app/api/tags/route.js",
+        "src/app/api/pricing/route.js"
+      ],
+      "smoke": [
+        "/api/announcements",
+        "/api/tags",
+        "/api/pricing"
+      ],
+      "caseFile": "tests/automation/cases/catalog.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/announcements/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/tags/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/pricing/route.js",
+          "methods": [
+            "GET",
+            "PATCH",
+            "DELETE"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:catalog",
+          "kind": "route-contract",
+          "name": "路由契约（3 个 route.js）",
+          "apiDirs": [
+            "src/app/api/announcements",
+            "src/app/api/tags",
+            "src/app/api/pricing"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/announcements/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/tags/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/pricing/route.js",
+              "methods": [
+                "GET",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "smoke:catalog:/api/announcements",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/announcements",
+          "path": "/api/announcements",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:catalog:/api/tags",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/tags",
+          "path": "/api/tags",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:catalog:/api/pricing",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/pricing",
+          "path": "/api/pricing",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "relay-api",
+      "name": "OpenAI 兼容转发",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/v1",
+        "src/app/api/v1beta"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/v1/api/chat/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/audio/music/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/audio/speech/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/audio/transcriptions/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/audio/voices/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/chat/completions/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/embeddings/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/images/generations/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/messages/count_tokens/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/messages/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/models/info/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/models/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/models/[kind]/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/rerank/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/responses/compact/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/responses/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/search/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/systemone/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/videos/edits/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/videos/extensions/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/videos/generations/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/videos/[id]/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1/web/fetch/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1beta/models/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/v1beta/models/[...path]/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:relay-api",
+          "kind": "route-contract",
+          "name": "路由契约（26 个 route.js）",
+          "apiDirs": [
+            "src/app/api/v1",
+            "src/app/api/v1beta"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/v1/api/chat/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/audio/music/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/audio/speech/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/audio/transcriptions/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/audio/voices/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/chat/completions/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/embeddings/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/images/generations/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/messages/count_tokens/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/messages/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/models/info/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/models/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/models/[kind]/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/rerank/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/responses/compact/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/responses/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/search/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/systemone/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/videos/edits/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/videos/extensions/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/videos/generations/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/videos/[id]/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1/web/fetch/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1beta/models/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/v1beta/models/[...path]/route.js",
+              "methods": [
+                "POST",
+                "OPTIONS"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "name": "系统与健康检查",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/health",
+        "src/app/api/version",
+        "src/app/api/models",
+        "src/app/api/init"
+      ],
+      "pageDirs": [],
+      "routes": [
+        "src/app/api/health/route.js",
+        "src/app/api/version/route.js",
+        "src/app/api/models/route.js",
+        "src/app/api/init/route.js"
+      ],
+      "smoke": [
+        "/api/health",
+        "/api/version",
+        "/api/models"
+      ],
+      "caseFile": "tests/automation/cases/system.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/health/route.js",
+          "methods": [
+            "GET",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/version/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/version/shell-update/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/version/shutdown/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/version/update/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/models/alias/route.js",
+          "methods": [
+            "GET",
+            "PUT",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/models/availability/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/models/caps/route.js",
+          "methods": [
+            "GET",
+            "PUT"
+          ]
+        },
+        {
+          "file": "src/app/api/models/custom/bulk/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/models/custom/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "PUT",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/models/disabled/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/models/route.js",
+          "methods": [
+            "GET",
+            "PUT"
+          ]
+        },
+        {
+          "file": "src/app/api/models/test/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/init/route.js",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:system",
+          "kind": "route-contract",
+          "name": "路由契约（14 个 route.js）",
+          "apiDirs": [
+            "src/app/api/health",
+            "src/app/api/version",
+            "src/app/api/models",
+            "src/app/api/init"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/health/route.js",
+              "methods": [
+                "GET",
+                "OPTIONS"
+              ]
+            },
+            {
+              "file": "src/app/api/version/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/version/shell-update/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/version/shutdown/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/version/update/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/models/alias/route.js",
+              "methods": [
+                "GET",
+                "PUT",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/models/availability/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/models/caps/route.js",
+              "methods": [
+                "GET",
+                "PUT"
+              ]
+            },
+            {
+              "file": "src/app/api/models/custom/bulk/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/models/custom/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/models/disabled/route.js",
+              "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+              ]
+            },
+            {
+              "file": "src/app/api/models/route.js",
+              "methods": [
+                "GET",
+                "PUT"
+              ]
+            },
+            {
+              "file": "src/app/api/models/test/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/init/route.js",
+              "methods": [
+                "GET"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "smoke:system:/api/health",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/health",
+          "path": "/api/health",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:system:/api/version",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/version",
+          "path": "/api/version",
+          "expectStatus": 200
+        },
+        {
+          "id": "smoke:system:/api/models",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/models",
+          "path": "/api/models",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "session-pool",
+      "name": "会话池",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/cookie-sites"
+      ],
+      "pageDirs": [],
+      "routes": [
+        "src/app/api/cookie-sites/route.js"
+      ],
+      "smoke": [
+        "/api/cookie-sites"
+      ],
+      "caseFile": "tests/automation/cases/session-pool.case.js",
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/cookie-sites/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/cookie-sites/[id]/route.js",
+          "methods": [
+            "POST",
+            "DELETE"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:session-pool",
+          "kind": "route-contract",
+          "name": "路由契约（2 个 route.js）",
+          "apiDirs": [
+            "src/app/api/cookie-sites"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/cookie-sites/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/cookie-sites/[id]/route.js",
+              "methods": [
+                "POST",
+                "DELETE"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "smoke:session-pool:/api/cookie-sites",
+          "kind": "smoke",
+          "name": "冒烟 GET /api/cookie-sites",
+          "path": "/api/cookie-sites",
+          "expectStatus": 200
+        }
+      ]
+    },
+    {
+      "id": "media-providers",
+      "name": "媒体供应商",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/media-providers"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/media-providers/web"
+      ],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/media-providers/tts/deepgram/voices/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/media-providers/tts/elevenlabs/voices/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/media-providers/tts/inworld/voices/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/media-providers/tts/minimax/voices/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/media-providers/tts/voices/route.js",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:media-providers",
+          "kind": "route-contract",
+          "name": "路由契约（5 个 route.js）",
+          "apiDirs": [
+            "src/app/api/media-providers"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/media-providers/tts/deepgram/voices/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/media-providers/tts/elevenlabs/voices/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/media-providers/tts/inworld/voices/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/media-providers/tts/minimax/voices/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/media-providers/tts/voices/route.js",
+              "methods": [
+                "GET"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/media-providers/web",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/media-providers/web/page.js",
+          "file": "src/app/(dashboard)/dashboard/media-providers/web/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "token-saver",
+      "name": "Token 节省",
+      "auto": false,
+      "apiDirs": [],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/token-saver"
+      ],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [],
+      "cases": [
+        {
+          "id": "page:src/app/(dashboard)/dashboard/token-saver",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/token-saver/page.js",
+          "file": "src/app/(dashboard)/dashboard/token-saver/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "name": "技能市场",
+      "auto": false,
+      "apiDirs": [],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/skills"
+      ],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [],
+      "cases": [
+        {
+          "id": "page:src/app/(dashboard)/dashboard/skills",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/skills/page.js",
+          "file": "src/app/(dashboard)/dashboard/skills/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "pxpipe",
+      "name": "PXPIPE",
+      "auto": false,
+      "apiDirs": [
+        "src/app/api/pxpipe"
+      ],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/pxpipe"
+      ],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/pxpipe/health/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/pxpipe/install/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/pxpipe/logs/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/pxpipe/restart/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/pxpipe/start/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/pxpipe/stats/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/pxpipe/status/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/pxpipe/stop/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "route-contract:pxpipe",
+          "kind": "route-contract",
+          "name": "路由契约（8 个 route.js）",
+          "apiDirs": [
+            "src/app/api/pxpipe"
+          ],
+          "files": [
+            {
+              "file": "src/app/api/pxpipe/health/route.js",
+              "methods": [
+                "GET",
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/pxpipe/install/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/pxpipe/logs/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/pxpipe/restart/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/pxpipe/start/route.js",
+              "methods": [
+                "POST"
+              ]
+            },
+            {
+              "file": "src/app/api/pxpipe/stats/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/pxpipe/status/route.js",
+              "methods": [
+                "GET"
+              ]
+            },
+            {
+              "file": "src/app/api/pxpipe/stop/route.js",
+              "methods": [
+                "POST"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "page:src/app/(dashboard)/dashboard/pxpipe",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/pxpipe/page.js",
+          "file": "src/app/(dashboard)/dashboard/pxpipe/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "experimental",
+      "name": "实验功能",
+      "auto": false,
+      "apiDirs": [],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/experimental"
+      ],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [],
+      "cases": [
+        {
+          "id": "page:src/app/(dashboard)/dashboard/experimental",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/experimental/page.js",
+          "file": "src/app/(dashboard)/dashboard/experimental/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "mitm",
+      "name": "MITM",
+      "auto": false,
+      "apiDirs": [],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/mitm"
+      ],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [],
+      "cases": [
+        {
+          "id": "page:src/app/(dashboard)/dashboard/mitm",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/mitm/page.js",
+          "file": "src/app/(dashboard)/dashboard/mitm/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "basic-chat",
+      "name": "基础对话",
+      "auto": false,
+      "apiDirs": [],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/basic-chat"
+      ],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [],
+      "cases": [
+        {
+          "id": "page:src/app/(dashboard)/dashboard/basic-chat",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/basic-chat/page.js",
+          "file": "src/app/(dashboard)/dashboard/basic-chat/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "profile",
+      "name": "个人资料",
+      "auto": false,
+      "apiDirs": [],
+      "pageDirs": [
+        "src/app/(dashboard)/dashboard/profile"
+      ],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [],
+      "cases": [
+        {
+          "id": "page:src/app/(dashboard)/dashboard/profile",
+          "kind": "page",
+          "name": "页面入口 src/app/(dashboard)/dashboard/profile/page.js",
+          "file": "src/app/(dashboard)/dashboard/profile/page.js",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "auto-api-auth",
+      "name": "自动发现 API：auth",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/auth"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/auth/login/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/logout/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/oidc/callback/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/oidc/start/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/oidc/test/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/reset-password/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/saml/acs/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/saml/metadata/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/saml/start/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/saml/test/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/status/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/auth/verify-password/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-auth",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/auth（12 个路由文件）",
+          "routeCount": 12,
+          "routeFiles": [
+            "src/app/api/auth/login/route.js",
+            "src/app/api/auth/logout/route.js",
+            "src/app/api/auth/oidc/callback/route.js",
+            "src/app/api/auth/oidc/start/route.js",
+            "src/app/api/auth/oidc/test/route.js",
+            "src/app/api/auth/reset-password/route.js",
+            "src/app/api/auth/saml/acs/route.js",
+            "src/app/api/auth/saml/metadata/route.js",
+            "src/app/api/auth/saml/start/route.js",
+            "src/app/api/auth/saml/test/route.js",
+            "src/app/api/auth/status/route.js",
+            "src/app/api/auth/verify-password/route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-api-gateway-probe",
+      "name": "自动发现 API：gateway-probe",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/gateway-probe"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/gateway-probe/route.js",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-gateway-probe",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/gateway-probe（1 个路由文件）",
+          "routeCount": 1,
+          "routeFiles": [
+            "src/app/api/gateway-probe/route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-api-headroom",
+      "name": "自动发现 API：headroom",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/headroom"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/headroom/extras/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        {
+          "file": "src/app/api/headroom/proxy/[...path]/route.js",
+          "methods": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OPTIONS",
+            "HEAD"
+          ]
+        },
+        {
+          "file": "src/app/api/headroom/restart/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/headroom/start/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/headroom/status/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/headroom/stop/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-headroom",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/headroom（6 个路由文件）",
+          "routeCount": 6,
+          "routeFiles": [
+            "src/app/api/headroom/extras/route.js",
+            "src/app/api/headroom/proxy/[...path]/route.js",
+            "src/app/api/headroom/restart/route.js",
+            "src/app/api/headroom/start/route.js",
+            "src/app/api/headroom/status/route.js",
+            "src/app/api/headroom/stop/route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-api-locale",
+      "name": "自动发现 API：locale",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/locale"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/locale/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-locale",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/locale（1 个路由文件）",
+          "routeCount": 1,
+          "routeFiles": [
+            "src/app/api/locale/route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-api-mcp",
+      "name": "自动发现 API：mcp",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/mcp"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/mcp/[plugin]/message/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/mcp/[plugin]/sse/route.js",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-mcp",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/mcp（2 个路由文件）",
+          "routeCount": 2,
+          "routeFiles": [
+            "src/app/api/mcp/[plugin]/message/route.js",
+            "src/app/api/mcp/[plugin]/sse/route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-api-network",
+      "name": "自动发现 API：network",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/network"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/network/egress-region/route.js",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-network",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/network（1 个路由文件）",
+          "routeCount": 1,
+          "routeFiles": [
+            "src/app/api/network/egress-region/route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-api-oauth",
+      "name": "自动发现 API：oauth",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/oauth"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/oauth/autoclaw/captcha-config/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/autoclaw/oauth-complete/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/autoclaw/oauth-start/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/autoclaw-cn/sms-login/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/autoclaw-cn/sms-send/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/capy/code-login/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/capy/code-send/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/codebuddy-cn/bulk-import/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/codebuddy-cn/checkin/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/codebuddy-cn/claim-compensation/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/codebuddy-cn/export/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/codex/bulk-import/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/codex/import-token/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/cursor/auto-import/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/cursor/import/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/deepai/exchange/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/dumate/import/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/dumate/import-init/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/dumate/qr-cancel/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/dumate/qr-start/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/dumate/qr-status/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/gitlab/pat/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/iflow/cookie/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/kiro/api-key/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/kiro/auto-import/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/kiro/import/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/kiro/import-cli-proxy/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/kiro/social-authorize/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/kiro/social-exchange/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/lingxi/import/route.js",
+          "methods": [
+            "POST",
+            "OPTIONS"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/lingxi/import-init/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/loomy/sms-login/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/loomy/sms-send/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/loomy/wechat-login/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/loomy/wechat-qr/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/meoo/import-apikey/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/meoo/refresh-ak/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/orcaterm/[action]/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/qoder/checkin/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/qoder-cn/checkin/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/quwork/account/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/quwork/activate/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/quwork/captcha/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/quwork/import-token/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/quwork/sms-login/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/quwork/sms-send/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/quwork/wechat-bind/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/quwork/wechat-qr/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/transfer/export/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/transfer/import/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/xiaohuanxiong/captcha/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/xiaomi-mimo/api-key/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/xiaomi-mimo/auto-import/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/xiaomi-mimo/desktop-kill/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/xiaomi-mimo/desktop-status/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/zed/auto-import/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/zed/import/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/oauth/[provider]/[action]/route.js",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-oauth",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/oauth（58 个路由文件）",
+          "routeCount": 58,
+          "routeFiles": [
+            "src/app/api/oauth/autoclaw/captcha-config/route.js",
+            "src/app/api/oauth/autoclaw/oauth-complete/route.js",
+            "src/app/api/oauth/autoclaw/oauth-start/route.js",
+            "src/app/api/oauth/autoclaw-cn/sms-login/route.js",
+            "src/app/api/oauth/autoclaw-cn/sms-send/route.js",
+            "src/app/api/oauth/capy/code-login/route.js",
+            "src/app/api/oauth/capy/code-send/route.js",
+            "src/app/api/oauth/codebuddy-cn/bulk-import/route.js",
+            "src/app/api/oauth/codebuddy-cn/checkin/route.js",
+            "src/app/api/oauth/codebuddy-cn/claim-compensation/route.js",
+            "src/app/api/oauth/codebuddy-cn/export/route.js",
+            "src/app/api/oauth/codex/bulk-import/route.js",
+            "src/app/api/oauth/codex/import-token/route.js",
+            "src/app/api/oauth/cursor/auto-import/route.js",
+            "src/app/api/oauth/cursor/import/route.js",
+            "src/app/api/oauth/deepai/exchange/route.js",
+            "src/app/api/oauth/dumate/import/route.js",
+            "src/app/api/oauth/dumate/import-init/route.js",
+            "src/app/api/oauth/dumate/qr-cancel/route.js",
+            "src/app/api/oauth/dumate/qr-start/route.js",
+            "src/app/api/oauth/dumate/qr-status/route.js",
+            "src/app/api/oauth/gitlab/pat/route.js",
+            "src/app/api/oauth/iflow/cookie/route.js",
+            "src/app/api/oauth/kiro/api-key/route.js",
+            "src/app/api/oauth/kiro/auto-import/route.js",
+            "src/app/api/oauth/kiro/import/route.js",
+            "src/app/api/oauth/kiro/import-cli-proxy/route.js",
+            "src/app/api/oauth/kiro/social-authorize/route.js",
+            "src/app/api/oauth/kiro/social-exchange/route.js",
+            "src/app/api/oauth/lingxi/import/route.js",
+            "src/app/api/oauth/lingxi/import-init/route.js",
+            "src/app/api/oauth/loomy/sms-login/route.js",
+            "src/app/api/oauth/loomy/sms-send/route.js",
+            "src/app/api/oauth/loomy/wechat-login/route.js",
+            "src/app/api/oauth/loomy/wechat-qr/route.js",
+            "src/app/api/oauth/meoo/import-apikey/route.js",
+            "src/app/api/oauth/meoo/refresh-ak/route.js",
+            "src/app/api/oauth/orcaterm/[action]/route.js",
+            "src/app/api/oauth/qoder/checkin/route.js",
+            "src/app/api/oauth/qoder-cn/checkin/route.js",
+            "src/app/api/oauth/quwork/account/route.js",
+            "src/app/api/oauth/quwork/activate/route.js",
+            "src/app/api/oauth/quwork/captcha/route.js",
+            "src/app/api/oauth/quwork/import-token/route.js",
+            "src/app/api/oauth/quwork/sms-login/route.js",
+            "src/app/api/oauth/quwork/sms-send/route.js",
+            "src/app/api/oauth/quwork/wechat-bind/route.js",
+            "src/app/api/oauth/quwork/wechat-qr/route.js",
+            "src/app/api/oauth/transfer/export/route.js",
+            "src/app/api/oauth/transfer/import/route.js",
+            "src/app/api/oauth/xiaohuanxiong/captcha/route.js",
+            "src/app/api/oauth/xiaomi-mimo/api-key/route.js",
+            "src/app/api/oauth/xiaomi-mimo/auto-import/route.js",
+            "src/app/api/oauth/xiaomi-mimo/desktop-kill/route.js",
+            "src/app/api/oauth/xiaomi-mimo/desktop-status/route.js",
+            "src/app/api/oauth/zed/auto-import/route.js",
+            "src/app/api/oauth/zed/import/route.js",
+            "src/app/api/oauth/[provider]/[action]/route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-api-shutdown",
+      "name": "自动发现 API：shutdown",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/shutdown"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/shutdown/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-shutdown",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/shutdown（1 个路由文件）",
+          "routeCount": 1,
+          "routeFiles": [
+            "src/app/api/shutdown/route.js"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-api-tunnel",
+      "name": "自动发现 API：tunnel",
+      "auto": true,
+      "apiDirs": [
+        "src/app/api/tunnel"
+      ],
+      "pageDirs": [],
+      "routes": [],
+      "smoke": [],
+      "caseFile": null,
+      "changedFiles": [],
+      "apiFiles": [
+        {
+          "file": "src/app/api/tunnel/disable/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/tunnel/enable/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/tunnel/status/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/tunnel/tailscale-check/route.js",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "file": "src/app/api/tunnel/tailscale-disable/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/tunnel/tailscale-enable/route.js",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "file": "src/app/api/tunnel/tailscale-install/route.js",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "discovered:auto-api-tunnel",
+          "kind": "discovered",
+          "name": "自动发现目录 src/app/api/tunnel（7 个路由文件）",
+          "routeCount": 7,
+          "routeFiles": [
+            "src/app/api/tunnel/disable/route.js",
+            "src/app/api/tunnel/enable/route.js",
+            "src/app/api/tunnel/status/route.js",
+            "src/app/api/tunnel/tailscale-check/route.js",
+            "src/app/api/tunnel/tailscale-disable/route.js",
+            "src/app/api/tunnel/tailscale-enable/route.js",
+            "src/app/api/tunnel/tailscale-install/route.js"
+          ]
+        }
+      ]
+    }
+  ]
+}

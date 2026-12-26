@@ -174,3 +174,5 @@ desktop/dist2/
 >>>>>>> origin/fix/model-tools-reachability
 
 /.dev-board/
+/.box-agent/
+/.temp/

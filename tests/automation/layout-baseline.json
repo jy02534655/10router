@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-25T16:58:28.221Z",
+  "note": "历史遗留基线：只允许减少，不允许新增；新增项视为布局一致性回归。",
+  "rawHex": {
+    "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/EmbeddingExampleCard.js": 1,
+    "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/GenericExampleCard.js": 1,
+    "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/SttExampleCard.js": 1,
+    "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/TtsExampleCard.js": 1,
+    "src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/page.js": 1,
+    "src/app/(dashboard)/dashboard/media-providers/[kind]/page.js": 5,
+    "src/app/(dashboard)/dashboard/media-providers/web/page.js": 2,
+    "src/app/(dashboard)/dashboard/model-tools/modelToolsUtils.js": 2,
+    "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js": 2,
+    "src/app/(dashboard)/dashboard/providers/[id]/EditCompatibleNodeModal.js": 1,
+    "src/app/(dashboard)/dashboard/providers/[id]/ModelRow.js": 2,
+    "src/app/(dashboard)/dashboard/providers/[id]/page.js": 3,
+    "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js": 2,
+    "src/app/(dashboard)/dashboard/providers/[id]/SessionPoolModal.js": 1,
+    "src/app/(dashboard)/dashboard/providers/components/AddCompatibleModal.js": 1,
+    "src/app/(dashboard)/dashboard/providers/components/DumateQrModal.js": 1,
+    "src/app/(dashboard)/dashboard/providers/components/ModelAvailabilityBadge.js": 6,
+    "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": 2,
+    "src/app/(dashboard)/dashboard/providers/page.js": 2,
+    "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimitCard.js": 7,
+    "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js": 1,
+    "src/app/(dashboard)/dashboard/usage/components/ProviderTopology.js": 13
+  },
+  "navI18nMissing": [
+    "Skills"
+  ],
+  "pagesWithoutSharedUi": [
+    "src/app/(dashboard)/dashboard/mitm/page.js",
+    "src/app/(dashboard)/dashboard/optimizer/rules/page.js"
+  ]
+}

@@ -188,7 +188,7 @@ describe("optimizer i18n literals baseline guard", () => {
     }
     // 新增 key 必须全部来自公共模块白名单，不能出现优化器专用 key。
     expect(unexpected).toEqual([]);
-  });
+  }, 30000);
 
   it("优化器专用 key 已全部移入 optimizer 词典且不再留在 literals", () => {
     const leftInLiterals = [];

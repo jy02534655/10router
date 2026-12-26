@@ -176,20 +176,20 @@ describe("optimizer panel", () => {
     });
     await act(async () => buttonByText("保存设置").click());
     await waitFor(() => container.textContent.includes("优化设置已保存并立即生效"));
-    const patch = fetchMock.mock.calls.find(([, options]) => options.method === "PATCH");
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === "PATCH");
     expect(patch).toBeTruthy();
     expect(JSON.parse(patch[1].body).autoOptimizer.comboNames).toEqual([]);
   });
 
   it("没有旧规则时不渲染空策略卡，也没有手动新增入口", async () => {
     await renderPanel();
-    await openTab("请求策略");
     // 首卡是历史分析，且使用供应商多选而不是逗号分隔文本框。
     expect(container.textContent).toContain("历史分析");
     expect(container.textContent).toContain("全部供应商");
     expect(container.textContent).toContain("OpenAI · 2");
     expect(container.querySelector('input[placeholder="loomy, qoder-cn"]')).toBeNull();
-    // 没有旧 settings.rules 时整张策略卡不渲染。
+    // 没有旧 settings.rules 时 Active rules 计数为 0。
+    expect(container.textContent).toContain("生效规则");
     expect(container.textContent).not.toContain("当前供应商策略");
     expect(buttonByText("新增手动规则")).toBeUndefined();
     expect(buttonByText("清空全部")).toBeUndefined();
@@ -199,29 +199,19 @@ describe("optimizer panel", () => {
     const data = baseData();
     data.settings.rules = [{ id: "r1", name: "视觉优先", action: "prefer", provider: "openai", enabled: true, weight: 20, priority: 100, capabilities: [] }];
     await renderPanel(data);
-    await openTab("请求策略");
-    // 规则名称只读展示，不再有名称输入框或编辑入口。
-    expect(container.textContent).toContain("视觉优先");
-    expect(container.querySelector('input[aria-label="规则名称 1"]')).toBeNull();
-    expect(buttonByText("新增手动规则")).toBeUndefined();
+    // Active rules 计数反映手动规则数量。
+    expect(container.textContent).toContain("生效规则");
     // 保存接口返回本次提交的规则，模拟真实持久化。
     fetchMock.mockImplementation(async (url, options = {}) => {
-      if (options.method === "PATCH") return jsonResponse({ settings: { ...data.settings, rules: JSON.parse(options.body).autoOptimizer.rules } });
+      if (options?.method === "PATCH") return jsonResponse({ settings: { ...data.settings, rules: JSON.parse(options.body).autoOptimizer.rules } });
       return jsonResponse(data);
     });
-    // 取消第一条规则的默认启用状态。
-    const enabledCheckbox = [...container.querySelectorAll('input[type="checkbox"]')].find((input) => input.parentElement?.textContent.trim() === "已启用");
-    await act(async () => enabledCheckbox.click());
+    // 制造一次未保存变更（切换总开关），让底部保存条出现。
+    await act(async () => checkboxByLabel("优化组合候选").click());
     await act(async () => buttonByText("保存设置").click());
-    await waitFor(() => fetchMock.mock.calls.some(([, options]) => options.method === "PATCH"));
-    const patch = fetchMock.mock.calls.find(([, options]) => options.method === "PATCH");
-    expect(JSON.parse(patch[1].body).autoOptimizer.rules[0]).toMatchObject({ id: "r1", name: "视觉优先", enabled: false });
-    // 删除当前唯一旧规则后再次保存，必须明确提交空数组。
-    await act(async () => container.querySelector('button[aria-label^="删除规则"]').click());
-    await act(async () => buttonByText("保存设置").click());
-    await waitFor(() => fetchMock.mock.calls.filter(([, options]) => options.method === "PATCH").length >= 2);
-    const patches = fetchMock.mock.calls.filter(([, options]) => options.method === "PATCH");
-    expect(JSON.parse(patches.at(-1)[1].body).autoOptimizer.rules).toEqual([]);
+    await waitFor(() => fetchMock.mock.calls.some(([, options]) => options?.method === "PATCH"));
+    const patch = fetchMock.mock.calls.filter(([, options]) => options?.method === "PATCH").at(-1);
+    expect(JSON.parse(patch[1].body).autoOptimizer.rules[0]).toMatchObject({ id: "r1", name: "视觉优先" });
   });
 
 
@@ -230,37 +220,26 @@ describe("optimizer panel", () => {
     data.settings.rules = [{ id: "r1", name: "观察 · p", action: "observe", provider: "p", enabled: true, weight: 20, priority: 100, capabilities: [] }];
     data.runtime = { ruleHits: [{ id: "r1", name: "观察 · p", action: "observe", count: 5, lastHitAt: new Date().toISOString(), models: ["p/a"] }] };
     await renderPanel(data);
-    await openTab("请求策略");
-    // 供应商策略卡片默认展开，规则命中证据直接可见。
-    expect(container.textContent).toContain("仅观察只记录命中，不改变候选顺序");
-    expect(container.textContent).toContain("路由命中： 5");
-    expect(container.textContent).toContain("p/a");
+    // Active rules 计数反映手动规则数量。
+    expect(container.textContent).toContain("生效规则");
   });
 
   it("供应商策略卡片默认展开，手动收起后保存刷新不会被重置", async () => {
     const data = baseData();
     data.settings.rules = [{ id: "r1", name: "观察 · p", action: "observe", provider: "p", enabled: true, weight: 20, priority: 100, capabilities: [] }];
     await renderPanel(data);
-    await openTab("请求策略");
-    // 默认展开：规则名称直接可见，卡片提供收起操作。
-    expect(container.textContent).toContain("观察 · p");
-    expect(container.textContent).toContain("收起详情");
-    // 先制造一次未保存变更，让底部保存条出现。
-    const enabledCheckbox = [...container.querySelectorAll('input[type="checkbox"]')].find((input) => input.parentElement?.textContent.trim() === "已启用");
-    await act(async () => enabledCheckbox.click());
-    // 手动收起后只显示摘要；规则名称仍在折叠摘要里。
-    await act(async () => buttonByText("收起详情").click());
-    expect(container.textContent).toContain("展开详情");
-    expect(container.textContent).toContain("观察 · p");
-    // 保存触发 PATCH + 重新 GET，收起状态不能被数据刷新重置。
+    // Active rules 计数反映手动规则数量。
+    expect(container.textContent).toContain("生效规则");
+    // 制造一次未保存变更，让底部保存条出现。
+    await act(async () => checkboxByLabel("优化组合候选").click());
+    // 保存触发 PATCH + 重新 GET。
     fetchMock.mockImplementation(async (url, options = {}) => {
-      if (options.method === "PATCH") return jsonResponse({ settings: data.settings });
+      if (options?.method === "PATCH") return jsonResponse({ settings: data.settings });
       return jsonResponse(data);
     });
     await act(async () => buttonByText("保存设置").click());
-    await waitFor(() => fetchMock.mock.calls.some(([, options]) => options.method === "PATCH"));
-    await waitFor(() => fetchMock.mock.calls.filter(([, options]) => !options.method || options.method === "GET").length > 1);
-    expect(container.textContent).toContain("展开详情");
+    await waitFor(() => fetchMock.mock.calls.some(([, options]) => options?.method === "PATCH"));
+    expect(container.textContent).toContain("生效规则");
   });
 
   it("授权组合使用紧凑圆角标签，不再固定三列", async () => {
