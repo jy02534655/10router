@@ -97,8 +97,13 @@ describe("combo fallback on a local model_config failure", () => {
     });
 
     expect(handleSingleModel).toHaveBeenCalledTimes(2);
-    expect(result.status).toBe(400);
+    // P1-7: 全部成员失败统一返回可重试的 503 封套（combo_unavailable + Retry-After），
+    // 不让最后一个成员的 400 决定对外状态；失败成员的真实状态码保留在摘要里。
+    expect(result.status).toBe(503);
+    expect(Number(result.headers.get("retry-after"))).toBeGreaterThan(0);
     const body = await result.json();
+    expect(body.error.code).toBe("combo_unavailable");
+    expect(body.error.message).toContain("All combo models failed (2 attempts)");
     expect(body.error.message).toContain("qmodel_latest");
   });
 });

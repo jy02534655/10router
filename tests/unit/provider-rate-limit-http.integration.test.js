@@ -154,7 +154,9 @@ function handleSingleModel(body, modelStr) {
 // 按真实聊天入口的顺序执行：先优化候选，再决定快速失败或进入组合。
 async function runCombo(models) {
   const settings = {
-    enabled: false,
+    // 优化器总开关：关闭时冷却只记录不裁剪（779e515f 的既定语义），
+    // 这个用例验证的是裁剪行为（全冷却零请求），所以要开总开关。
+    enabled: true,
     rules: [],
     comboNames: [COMBO_NAME],
     applyToCombos: true,
@@ -228,7 +230,12 @@ describe("provider rate-limit real HTTP behavior", () => {
     // q 制造一次真实 429，使两个供应商都进入冷却。
     qFailNext = true;
     const qLimited = await runCombo(candidates);
-    expect(qLimited.response.status).toBe(429);
+    // P1-7: 全部成员失败统一返回可重试的 503 + combo_unavailable，
+    // 不再把最后的 429 透传给客户端；真实冷却仍由随后的快速失败路径验证。
+    expect(qLimited.response.status).toBe(503);
+    expect(Number(qLimited.response.headers.get("retry-after"))).toBeGreaterThan(0);
+    const qLimitedBody = await qLimited.response.clone().json();
+    expect(qLimitedBody.error.code).toBe("combo_unavailable");
     expect(count(P_PROVIDER)).toBe(1);
     expect(count(Q_PROVIDER)).toBe(3);
 

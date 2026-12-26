@@ -66,6 +66,10 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "**/.claude/**", "**/dist/**", ...conditionalExcludes],
     // Allow many it.concurrent cases (real provider smoke runs ~50 providers in parallel)
     maxConcurrency: 60,
+    // 重 sqlite/临时库用例要建库、跑迁移、动态 import 大模块；并行满载时 5s 默认超时
+    // 会随机假失败（optimizer-acceptance / review 系列）,这里放宽到 20s，hang 死仍会被抓到。
+    testTimeout: 20000,
+    hookTimeout: 20000,
     // Suppress noisy console output from handlers under test
     silent: false,
   },

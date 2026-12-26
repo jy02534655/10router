@@ -18,6 +18,10 @@ vi.mock("@/lib/network/connectionProxy", () => ({
 }));
 vi.mock("@/shared/constants/providers.js", () => ({
   FREE_PROVIDERS: {},
+  // 节点内部 ID 前缀：providerModelId.js 在模块加载时用来识别兼容节点/自定义嵌入节点。
+  OPENAI_COMPATIBLE_PREFIX: "openai-compatible-",
+  ANTHROPIC_COMPATIBLE_PREFIX: "anthropic-compatible-",
+  CUSTOM_EMBEDDING_PREFIX: "custom-embedding-",
   resolveProviderId: (provider) => provider,
 }));
 vi.mock("@sse/utils/logger.js", () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn() }));

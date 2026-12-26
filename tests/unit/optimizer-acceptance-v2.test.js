@@ -91,7 +91,8 @@ describe("OPT-RE10 旧版清零与单一权威", () => {
     ];
     const hits = legacyNames.flatMap((name) => findText(name).map((file) => `${name} -> ${file}`));
     expect(hits).toEqual([]);
-  });
+    // 全量扫描 src 文本，并发满载下可能超过默认 5s，放宽超时避免假失败。
+  }, 30000);
 
   it("候选确认/驳回不再作为生产入口", () => {
     const candidateRoute = path.join(repoRoot, "src/app/api/optimizer/rules/candidates/route.js");

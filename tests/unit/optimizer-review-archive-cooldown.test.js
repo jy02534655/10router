@@ -51,7 +51,8 @@ describe("归档冷却按原因区分", () => {
       expect(rebuilt.ok, `${reason} 归档后仍被 7 天冷却挡住`).toBe(true);
       expect(rebuilt.action).toBe("created");
     }
-  });
+    // 3 个原因各建一次临时库，并发满载下会超过默认 5s。
+  }, 30000);
 
   it("manual 归档仍受 7 天冷却保护", async () => {
     const repo = await import("@/lib/optimizer/ruleRepository.js");

@@ -115,9 +115,11 @@ describe("OPT-RE11 定时分析彻底移除", () => {
     };
     walk(path.join(repoRoot, "src"));
     // 排除 coldStartJob.js 自身的函数定义，只统计真实调用点。
+    // 相对路径统一成正斜杠，Windows 下 path.relative 返回反斜杠会让 endsWith/断言失效。
+    const relPath = (file) => path.relative(repoRoot, file).split(path.sep).join("/");
     const callers = srcFiles
-      .filter((file) => !file.endsWith("src/lib/optimizer/coldStartJob.js"))
+      .filter((file) => relPath(file) !== "src/lib/optimizer/coldStartJob.js")
       .filter((file) => fs.readFileSync(file, "utf8").includes("runColdStartJob("));
-    expect(callers.map((file) => path.relative(repoRoot, file))).toEqual(["src/app/api/optimizer/rules/jobs/route.js"]);
+    expect(callers.map(relPath)).toEqual(["src/app/api/optimizer/rules/jobs/route.js"]);
   });
 });

@@ -20,7 +20,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   try { await global._dbAdapter?.instance?.close?.(); } catch {}
   delete global._dbAdapter;
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try { fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
   if (originalDataDir === undefined) delete process.env.DATA_DIR;
   else process.env.DATA_DIR = originalDataDir;
 });

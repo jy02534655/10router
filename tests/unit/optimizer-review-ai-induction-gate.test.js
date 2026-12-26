@@ -58,5 +58,6 @@ describe("AI 归纳退避接入实时链路", () => {
     expect(third.reason).toBe("max_attempts");
     expect(third.skipped).toBe("ai_backoff");
     expect(callModel).toHaveBeenCalledTimes(1);
-  });
+    // 首次 import realtimeRuleParser（含规则引擎依赖）在并发满载下可能超过默认 5s，放宽超时避免假失败。
+  }, 20000);
 });

@@ -22,8 +22,10 @@ import { getTransform as getPxpipeTransform } from "@/lib/pxpipe/loader.js";
 import { appendPxpipeEvent } from "@/lib/pxpipe/events.js";
 import { errorResponse, unavailableResponse, markTransportFault } from "open-sse/utils/error.js";
 import { upstreamResponseHeaders } from "open-sse/utils/upstreamHeaders.js";
-import { handleComboChat, handleFusionChat, detectRequiredCapabilities, getProviderRotatedModels } from "open-sse/services/combo.js";
+import { handleComboChat, handleFusionChat, detectRequiredCapabilities, getProviderRotatedModels, isModelGloballyDisabled } from "open-sse/services/combo.js";
 import { routeComboRequest } from "./comboRouter.js";
+// 组合递归保护参数与全局禁用模型读取：与上游 dispatchComboChat 同一套常量/读法。
+import { MAX_COMBO_DEPTH, loadGlobalDisabledSafe } from "../services/comboDispatch.js";
 import { maybeCompactChatBody, estimateRequestTokens, detectChatFormat } from "../services/autoCompact.js";
 import { optimizeCandidates, prepareCapabilityFallbacks, readAccountLocks } from "../services/optimizerRuntime.js";
 // 速率余量运行时：尝试前做本地准入，并发名额在调用结束后释放。
@@ -78,6 +80,14 @@ function requestBodyBytes(body) {
   }
   bodyBytesCache.set(body, bytes);
   return bytes;
+}
+
+// 全局禁用模型（供应商级 disabledModels）过滤：combo 原成员由 getComboModels 过滤，
+// 但容量适配器池与能力兜底池不经过它，不禁用的话禁用的模型会从适配器/兜底池回流。
+function withoutGloballyDisabled(models, globalDisabledByProvider) {
+  const list = Array.isArray(models) ? models : [];
+  if (!globalDisabledByProvider) return list;
+  return list.filter((model) => !isModelGloballyDisabled(model, globalDisabledByProvider));
 }
 
 // 按硬能力过滤候选；全部候选都不具备时 fail-open 保留原列表，避免把请求变成“无可用模型”。
@@ -321,14 +331,23 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
     const comboStrategies = settings.comboStrategies || {};
     const comboSpecificStrategy = comboStrategies[modelStr]?.fallbackStrategy;
     const comboStrategy = comboSpecificStrategy || settings.comboStrategy || "fallback";
-    const augmentedModels = augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings);
+    // 全局禁用模型（供应商级 disabledModels）：combo 原成员已由 getComboModels 过滤，
+    // 容量适配器池与能力兜底池不经过它，这里补一次过滤，避免禁用的模型从池子回流。
+    const globalDisabledByProvider = await loadGlobalDisabledSafe();
+    const augmentedModels = withoutGloballyDisabled(
+      augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings),
+      globalDisabledByProvider,
+    );
     const adapterAdded = augmentedModels.filter((m) => !comboModels.includes(m));
     // Capacity-adapter pool models that can serve the request's capabilities.
     // They join the combo as LAST-RESORT seats (before the first member that
     // cannot read the media): the combo's own capable member keeps its seat, but
     // a failing capable member no longer degrades the request into a
     // media-stripped one (issue #215).
-    const rawCapabilityFallbacks = getCapabilityFallbackModels(requiredCapabilities, settings);
+    const rawCapabilityFallbacks = withoutGloballyDisabled(
+      getCapabilityFallbackModels(requiredCapabilities, settings),
+      globalDisabledByProvider,
+    );
     // 冷却总开关关闭时不再读取账号锁，避免额外的数据库查询。
     const accountLocks = settings.autoOptimizer?.rateLimitCooldownEnabled === false
       ? []
@@ -444,7 +463,7 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
             const { tools, tool_choice, ...cleanBody } = clientRawRequest.body || {};
             cleanRawReq = { ...clientRawRequest, body: cleanBody };
           }
-          return handleSingleModelChat(b, m, cleanRawReq, request, apiKey, { routingIdentity: isPanel ? null : routingIdentity, comboLegLabel: m });
+          return handleSingleModelChat(b, m, cleanRawReq, request, apiKey, { routingIdentity: isPanel ? null : routingIdentity, comboLegLabel: m, comboVisited: new Set([modelStr]), comboDepth: 1 });
         }),
         log,
         comboName: modelStr,
@@ -539,7 +558,7 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
             body,
             models: route.ordered,
             handleSingleModel: withCapacityAdapterStripping(
-              withAttemptTrace(routingTrace, (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m, decisionElapsedMs })),
+              withAttemptTrace(routingTrace, (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m, comboVisited: new Set([modelStr]), comboDepth: 1, decisionElapsedMs })),
               adapterModels
             ),
             log,
@@ -570,7 +589,7 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
           body,
           models: ordered,
           handleSingleModel: withCapacityAdapterStripping(
-            withAttemptTrace(routingTrace, (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m, decisionElapsedMs })),
+            withAttemptTrace(routingTrace, (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m, comboVisited: new Set([modelStr]), comboDepth: 1, decisionElapsedMs })),
             adapterModels
           ),
           log,
@@ -597,17 +616,12 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
       body,
       models: optimizedModels,
       handleSingleModel: withCapacityAdapterStripping(
-        withAttemptTrace(routingTrace, (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m })),
+        withAttemptTrace(routingTrace, (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m, comboVisited: new Set([modelStr]), comboDepth: 1 })),
         adapterModels
       ),
       log,
       comboName: modelStr,
-      body,
-      fallbackModels: comboModels,
-      settings,
-      clientRawRequest,
-      request,
-      apiKey,
+      comboStrategy,
       routingIdentity,
       comboStickyLimit,
       comboStickyWindowMinutes,
@@ -623,7 +637,10 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
 
   // Single model request — may still switch to a capacity-adapter model if the
   // target lacks a capability the request needs (e.g. no vision, request has an image).
-  const soloAugmented = augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings);
+  // 适配器池候选同样剔除全局禁用模型（用户直接请求的 modelStr 不受影响）。
+  const soloPool = augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings).filter((m) => m !== modelStr);
+  const soloAllowedPool = withoutGloballyDisabled(soloPool, await loadGlobalDisabledSafe());
+  const soloAugmented = soloAllowedPool.length ? [...soloAllowedPool, modelStr] : [modelStr];
   if (soloAugmented.length > 1) {
     const adapterAdded = soloAugmented.filter((m) => m !== modelStr);
     // 读取适配器候选的供应商级额度信号。
@@ -663,7 +680,7 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
       body,
       models: optimizedSolo.models,
       handleSingleModel: withCapacityAdapterStripping(
-        withAttemptTrace(adapterTrace, (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m })),
+        withAttemptTrace(adapterTrace, (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m, comboVisited: new Set([modelStr]), comboDepth: 1 })),
         adapterAdded
       ),
       log,
@@ -758,14 +775,28 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
  * `requestedModel` 是客户端要求的原始模型 id（可能带 [1m] 标记），与解析后的
  * 基础 id 分开传递：账号 enabledModels 勾选过滤按它判断（codex [1m]）。
  */
-async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, { inferFallback = true, requestedModel = null, comboSeat = false, comboLastSeat = false, comboAttemptIndex = 0, routingIdentity = null, comboLegLabel = null, decisionElapsedMs = 0 } = {}) {
+async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, { inferFallback = true, requestedModel = null, comboSeat = false, comboLastSeat = false, comboAttemptIndex = 0, routingIdentity = null, comboLegLabel = null, decisionElapsedMs = 0, comboVisited = null, comboDepth = 0 } = {}) {
   const modelInfo = await getModelInfo(modelStr, { inferFallback });
+  // 组合递归链上已进入过的组合名：防止 A→B→A 这类自引用组合无限递归。
+  const visitedCombos = comboVisited instanceof Set ? new Set(comboVisited) : new Set();
 
   // If provider is null, this might be a combo name - route through the SAME
   // unified dispatcher (fixes nested router drop & adds cycle/depth protection).
   if (!modelInfo.provider) {
     const comboModels = await getComboModels(modelStr);
     if (comboModels) {
+      // 环检测与嵌套深度上限：与上游 comboDispatch.js 的 dispatchComboChat 同一套保护，
+      // 本地组合编排不经过 dispatch，得在这里自己拦，否则循环组合会无限递归。
+      if (visitedCombos.has(modelStr)) {
+        log.warn("COMBO", `Cycle detected for combo "${modelStr}" (chain: ${[...visitedCombos, modelStr].join(" → ")})`);
+        return errorResponse(HTTP_STATUS.BAD_REQUEST, `Combo cycle detected: ${[...visitedCombos, modelStr].join(" -> ")}`);
+      }
+      if (comboDepth >= MAX_COMBO_DEPTH) {
+        log.warn("COMBO", `Max combo nesting depth (${MAX_COMBO_DEPTH}) exceeded at "${modelStr}"`);
+        return errorResponse(HTTP_STATUS.BAD_REQUEST, `Combo nesting depth limit (${MAX_COMBO_DEPTH}) exceeded at "${modelStr}"`);
+      }
+      // 当前组合加入递归链，供更深一层继续传播。
+      visitedCombos.add(modelStr);
       const chatSettings = await getSettings();
       // 递归组合分支重新校验内部来源，不能引用外层 handleChatRequest 的局部变量。
       const optimizerInternal = await isVerifiedOptimizerRequest(request);
@@ -776,10 +807,18 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       const requiredCapabilities = detectRequiredCapabilities(body);
       // 递归分支重新计算能力分组，保持与外层一致。
       const optimizerCapability = getOptimizerRequestCapability(requiredCapabilities, body);
-      const augmentedModels = augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, chatSettings);
+      // 全局禁用模型过滤与顶层一致：适配器池与能力兜底池都要剔除。
+      const globalDisabledByProvider = await loadGlobalDisabledSafe();
+      const augmentedModels = withoutGloballyDisabled(
+        augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, chatSettings),
+        globalDisabledByProvider,
+      );
       const adapterAdded = augmentedModels.filter((m) => !comboModels.includes(m));
       // Last-resort capable seats from the capacity-adapter pool (issue #215).
-      const rawCapabilityFallbacks = getCapabilityFallbackModels(requiredCapabilities, chatSettings);
+      const rawCapabilityFallbacks = withoutGloballyDisabled(
+        getCapabilityFallbackModels(requiredCapabilities, chatSettings),
+        globalDisabledByProvider,
+      );
       // 递归进入组合兜底时同样只读聚合账号锁，保持与顶层一致的标注。
       const accountLocks = chatSettings.autoOptimizer?.rateLimitCooldownEnabled === false
         ? []
@@ -837,7 +876,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
               const { tools, tool_choice, ...cleanBody } = clientRawRequest.body || {};
               cleanRawReq = { ...clientRawRequest, body: cleanBody };
             }
-            return handleSingleModelChat(b, m, cleanRawReq, request, apiKey, { routingIdentity: isPanel ? null : routingIdentity, comboLegLabel: m });
+            return handleSingleModelChat(b, m, cleanRawReq, request, apiKey, { routingIdentity: isPanel ? null : routingIdentity, comboLegLabel: m, comboVisited: visitedCombos, comboDepth: comboDepth + 1 });
           },
           log,
           comboName: modelStr,
@@ -857,17 +896,12 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         body,
         models: optimized.models,
         handleSingleModel: withCapacityAdapterStripping(
-          (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m }),
+          (b, m, seat) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, { comboSeat: true, comboLastSeat: seat?.lastSeat === true, comboAttemptIndex: seat?.attemptIndex ?? 0, routingIdentity, comboLegLabel: m, comboVisited: visitedCombos, comboDepth: comboDepth + 1 }),
           adapterModels
         ),
         log,
         comboName: modelStr,
-        body,
-        fallbackModels: comboModels,
-        settings: chatSettings,
-        clientRawRequest,
-        request,
-        apiKey,
+        comboStrategy,
         routingIdentity,
         comboStickyLimit,
         comboStickyWindowMinutes,

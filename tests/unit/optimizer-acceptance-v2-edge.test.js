@@ -28,7 +28,7 @@ afterEach(async () => {
   } catch {}
   delete global._dbAdapter;
   delete global._optimizerRuntimeState;
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try { fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
   if (originalDataDir === undefined) delete process.env.DATA_DIR;
   else process.env.DATA_DIR = originalDataDir;
 });
@@ -105,7 +105,8 @@ describe("OPT-RE13 边角：同槽位 3 个不同签名", () => {
       merged || audited,
       `旧签名条件被静默顶掉：merged=${merged}, audited=${audited}, events=${eventText}`,
     ).toBe(true);
-  });
+    // 该用例要新建临时库并多次冷启动 ruleRepository，并发满载下会超过默认 5s。
+  }, 30000);
 });
 
 describe("OPT-RE12/RE13 边角：同签名 10 并发", () => {

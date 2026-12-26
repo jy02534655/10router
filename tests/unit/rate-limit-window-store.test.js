@@ -66,8 +66,13 @@ beforeAll(async () => {
   ({ resetRateLimitPredictionState: resetPrediction } = await import("@/lib/optimizer/rateLimitPrediction.js"));
 });
 
-afterAll(() => {
-  if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
+afterAll(async () => {
+  // 先关 SQLite 句柄再删目录，否则 Windows 上文件被占用会让 rmSync 报 EPERM。
+  try { await global._dbAdapter?.instance?.close?.(); } catch {}
+  delete global._dbAdapter;
+  if (tempDir) {
+    try { fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
+  }
   if (originalDataDir === undefined) delete process.env.DATA_DIR;
   else process.env.DATA_DIR = originalDataDir;
 });

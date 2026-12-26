@@ -670,8 +670,14 @@ function evaluateCandidate(candidate, targetCapability, scoreDimension, trafficI
   const busyLevel = busyEntry?.level || (busyScore >= BUSYNESS_TUNING.highThreshold ? "high" : busyScore >= BUSYNESS_TUNING.mediumThreshold ? "medium" : "low");
   // 排序惩罚：高档繁忙降一档，中档繁忙轻度降权；无繁忙数据时为 0。
   const busyPenalty = busyLevel === "high" ? BUSYNESS_TUNING.sortPenaltyHigh : busyLevel === "medium" ? BUSYNESS_TUNING.sortPenaltyMedium : 0;
-  // 参与排序的有效分：能力分减去繁忙惩罚，无能力分时保持 null。
+  // 参与排序的有效分：能力分减去繁忙惩罚（同供应商代表挑选时“分高者优先”），无能力分时保持 null。
   const rankScore = typeof score === "number" && Number.isFinite(score) ? score - busyPenalty : null;
+  // 预览/保存顺序按 sortValue 升序（小=靠前，见 comboSort.js 的语义），
+  // 所以把高繁忙模型后置要“加”到排序值上（BUSYNESS_TUNING 注释里的“高档繁忙加 20”）；
+  // 若从分数里减掉再当排序值，惩罚反而会把繁忙模型提前。无评分模型保持无分哨兵。
+  const busySortValue = typeof score === "number" && Number.isFinite(score)
+    ? capabilityToSortValue(score) + busyPenalty
+    : capabilityToSortValue(null);
   // 模型标签优先级：role 主导，price 次导；未打标为中性（3），不因缺标签被压到末尾。
   const resolvedTag = resolveModelTag(candidate.id, modelTags);
   const tagPriority = modelTagPriority(resolvedTag);
@@ -703,8 +709,8 @@ function evaluateCandidate(candidate, targetCapability, scoreDimension, trafficI
       lastCategory: busyEntry?.lastCategory || null,
     },
     busyLevel,
-    // 排序值 = 100 - 有效分，小=优先；无分时默认 40（100-60）。
-    sortValue: capabilityToSortValue(rankScore),
+    // 排序值：能力分 + 繁忙惩罚（升序排列时高繁忙模型靠后）；无评分模型为无分哨兵。
+    sortValue: busySortValue,
     // 标记是否启用分数优先排序，供比较函数使用。
     scoreFirst: Boolean(scoreDimension),
     latencyMs,
