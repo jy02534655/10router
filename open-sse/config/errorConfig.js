@@ -82,11 +82,6 @@ export const XIAOHUANXIONG_RISK_COOLDOWN_MS = 30 * 60 * 1000;
 // Selection lock expires slightly after the probe is due so the background
 // probe (not a concurrent user request) owns recovery while the scheduler runs.
 export const RISK_CONTROL_PROBE_GRACE_MS = 5 * 60 * 1000;
-// 突发保护（斜率限流）冷却时长。上游（如火山引擎 RequestBurstTooFast /
-// System protection triggered）判定的是“请求增长斜率”，几秒到几十秒内流量
-// 平缓即恢复，与额度耗尽不同。用 8s 短冷却让渠道级暂停后能快速重探，
-// 而不是走 429 的指数退避把已恢复的渠道长时间锁死。
-export const BURST_COOLDOWN_MS = 8 * 1000;
 
 // Channel-level (provider-wide) block durations (ms).
 // Some upstreams reject a *request shape* or an *egress fingerprint* rather than
