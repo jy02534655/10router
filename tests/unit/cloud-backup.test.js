@@ -269,6 +269,23 @@ describe("cloud backup providers", () => {
       .rejects.toThrow(/未找到 sync_blob 表/);
   });
 
+  it("supabase provider turns 403 permission denied into a GRANT hint", async () => {
+    globalThis.fetch = vi.fn(async () => jsonResponse({
+      code: "42501",
+      message: "permission denied for table sync_blob",
+      hint: "Grant the required privileges to the current role with: GRANT SELECT, INSERT, UPDATE ON public.sync_blob TO service_role;",
+    }, 403));
+    await expect(getProvider("supabase").push(BACKUP_KEY, { a: 1 }, { supabaseUrl: "https://demo.supabase.co", apiKey: "sb-secret" }))
+      .rejects.toThrow(/没有 sync_blob 表权限.*GRANT SELECT, INSERT, UPDATE, DELETE ON public\.sync_blob TO service_role/s);
+  });
+
+  it("supabase table SQL grants service_role and keeps anon out via RLS", async () => {
+    const { SUPABASE_TABLE_SQL } = await import("@/lib/cloudBackup/constants.js");
+    expect(SUPABASE_TABLE_SQL).toMatch(/GRANT SELECT, INSERT, UPDATE, DELETE ON public\.sync_blob TO service_role/);
+    expect(SUPABASE_TABLE_SQL).toMatch(/ENABLE ROW LEVEL SECURITY/);
+    expect(SUPABASE_TABLE_SQL).not.toMatch(/TO anon/);
+  });
+
   it("validates required provider fields", () => {
     expect(() => getProvider("turso").validate({ tursoUrl: "", token: "" })).toThrow(/缺少配置/);
     expect(() => getProvider("cloudflare").validate({ accountId: "a" })).toThrow(/缺少配置/);

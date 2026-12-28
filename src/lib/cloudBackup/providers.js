@@ -1,7 +1,7 @@
 // 云端备份 provider：turso（libSQL HTTP pipeline）/ cloudflare（D1 REST API）/ supabase（PostgREST）。
 // 三家都用原生 fetch 访问，零新增依赖；云端统一用 sync_blob(project_id, payload, updated_at) 存分片文本。
 // 协议与 dev-board 云端同步一致，区别只是这里备份的是 10router 的整库配置快照（exportDb 结果）。
-import { SUPABASE_TABLE_SQL } from "./constants.js";
+import { SUPABASE_TABLE_SQL, SUPABASE_GRANT_SQL } from "./constants.js";
 import { pushSnapshotBlob, pullSnapshotBlob } from "./snapshot.js";
 
 const providers = new Map();
@@ -296,6 +296,9 @@ function supabaseAdapter(config) {
 
 function supabaseFriendlyError(err, config) {
   const msg = String(err?.message || err);
+  if (/42501|permission denied/i.test(msg)) {
+    return `Supabase 没有 sync_blob 表权限（403）：请在 Supabase SQL Editor 执行这句授权：\n${SUPABASE_GRANT_SQL}\n（或直接重跑页面「复制 SQL」里的完整建表 SQL）`;
+  }
   if (/401|api key/i.test(msg) && !msg.includes("鉴权失败")) {
     return "Supabase 鉴权失败（401）：API Key 无效，请在 Supabase 控制台 Settings → API 复制正确的 key";
   }

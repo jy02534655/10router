@@ -80,7 +80,7 @@ const PROVIDER_META = {
           text: "Create a project in the organization (pick the region closest to you, e.g. Singapore / Tokyo) and wait until its status turns `Healthy`.",
           images: [{ src: "/cloud-backup/supabase-project-home.jpg", caption: "Project home: Status Healthy, Project URL and the green Connect button" }],
         },
-        "Open the left-nav `SQL Editor`, paste the table SQL below and click `Run` once. The Table Editor's `New Table` works too, but tables created there get RLS enabled by default.",
+        "Open the left-nav `SQL Editor`, paste the table SQL below and click `Run`. It creates `public.sync_blob`, grants it to `service_role` and turns on RLS (no anon policy). If a backup fails with 403 permission denied, run it again — the GRANT statement is what fixes it.",
         "Copy the Project URL — it is `https://<project-ref>.supabase.co`, where `<project-ref>` is the id in the address bar (`supabase.com/dashboard/project/<project-ref>/...`); or click the green `Connect` button on the project home.",
         {
           text: "Open Project Settings → `API Keys` and scroll to the `Secret keys` section: click the eye icon to reveal, then copy the `sb_secret_...` value (the copy button copies the full key) into API Key. Do not use the `Publishable key` (`sb_publishable_...`) above it — that is a public client key and cannot write here.",
@@ -404,7 +404,7 @@ export default function CloudBackupClient() {
                       <div className="flex items-center justify-between gap-2">
                         <span className="whitespace-nowrap">{translate("Last result")}</span>
                         <span className={form.last_status === "ok" ? "text-green-600 dark:text-green-400" : form.last_status === "error" ? "text-red-500" : ""}>
-                          {form.last_status === "ok" ? translate("Success") : form.last_status === "error" ? translate("Failed") : "-"}
+                          {form.last_status === "ok" ? translate("Succeeded") : form.last_status === "error" ? translate("Failed") : "-"}
                         </span>
                       </div>
                       {form.last_error && <p className="text-red-500 break-all">{form.last_error}</p>}
@@ -565,7 +565,7 @@ export default function CloudBackupClient() {
                       <span className="ml-2 text-text-muted font-normal">{PROVIDER_META[log.provider]?.label || log.provider}</span>
                     </span>
                     <span className={log.status === "ok" ? "text-green-600 dark:text-green-400" : "text-red-500"}>
-                      {log.status === "ok" ? translate("Success") : translate("Failed")}
+                      {log.status === "ok" ? translate("Succeeded") : translate("Failed")}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-text-muted">
