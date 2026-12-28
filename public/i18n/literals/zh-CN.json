@@ -2548,8 +2548,6 @@
   "Decision": "决策",
   "Rerank": "重排",
   "Default thinking level for requests that do not set one. To force a level, copy the model name with its (level) suffix.": "作为未指定思考档位的请求的默认值。要强制指定档位，请复制带 (档位) 后缀的模型名。",
-  "Local: enable the gateway switch under \"ZCode → Interface settings\" in CreditDaddy desktop (default 127.0.0.1:47860).": "本机：在 CreditDaddy 桌面版「ZCode → 接口设置」里开启网关开关（默认 127.0.0.1:47860）。",
-  "Getting a 404? The path must keep its brand segment (e.g. /gateway/zcode/v1/messages) — CreditDaddy serves only the branded endpoints, and a build older than the rename still serves the old /gateway/v1/messages, so upgrade CreditDaddy rather than editing this field.": "遇到 404？路径必须保留品牌段（如 /gateway/zcode/v1/messages）——CreditDaddy 只提供带品牌名的端点；重命名之前的旧版本仍只提供 /gateway/v1/messages，所以请升级 CreditDaddy，而不是改这个输入框。",
   "Cloud backup settings saved": "云端备份设置已保存",
   "Cloud backup completed": "云端备份完成",
   "chunk(s)": "个分片",
