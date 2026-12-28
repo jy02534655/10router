@@ -42,13 +42,14 @@ const PROVIDER_META = {
     tutorial: {
       title: "How to set up Cloudflare D1",
       steps: [
-        "Sign in at https://dash.cloudflare.com and open Storage & Databases → D1 SQL Database in the left sidebar.",
-        "Click Create to make a D1 database (e.g. `10router-backup`), then copy its Database ID from the database overview.",
-        "Copy your Account ID from the dashboard URL (`dash.cloudflare.com/<account-id>/...`) or the overview page's right sidebar.",
-        "Create an API Token: avatar → My Profile → API Tokens → Create Token, use the D1 template (Account → D1 → Edit), then copy the token.",
-        "Save settings, turn on Enable, then click Back up now. The `sync_blob` table is created automatically on the first backup.",
+        "Log in at https://dash.cloudflare.com — your Account ID is the 32-char hex string right after `dash.cloudflare.com/` in the address bar (or the right sidebar's Account ID field; or run `npx wrangler whoami`).",
+        "Open Storage & Databases (存储和数据库) → D1 SQL Database in the left sidebar. No database yet? Click Create Database first (pick the region closest to you), then open the database detail page and copy its Database ID. Can't find the menu? Search `D1` in the top quick-search box.",
+        "Click your avatar (top right) → My Profile → API Tokens → Create Token → Create Custom Token, and name it e.g. `10router-d1-sync`.",
+        "In the permission groups expand Developer Platform (开发人员平台), find `D1` and check `Edit` (it already includes read). Also deploying a proxy Worker? The `Edit Cloudflare Workers` preset (13 permissions) covers D1 too. Account Resources: Include → your own account.",
+        "Continue to summary → Create Token, then copy it immediately — the full token is shown only once — and paste it into API Token.",
+        "No domain needed: 10router calls the D1 REST API on `api.cloudflare.com` directly, so manual or low-frequency scheduled sync works without a Worker or CORS setup.",
       ],
-      note: "The token is shown only once. Free tier: 5 GB storage, 5M row reads / 100K row writes per day. Large snapshots are split into 64 KB chunks, so every SQL statement stays under D1's 100 KB single-query limit.",
+      note: "The token is shown only once. Account ID identifies your account while Database ID identifies one D1 database — don't mix them up. Free tier: 5 GB storage, 5M row reads / 100K row writes per day. Large snapshots are split into 64 KB chunks, so every SQL statement stays under D1's 100 KB single-query limit.",
     },
   },
   supabase: {
@@ -62,10 +63,11 @@ const PROVIDER_META = {
     tutorial: {
       title: "How to set up Supabase",
       steps: [
-        "Sign in at https://supabase.com/dashboard and click New project (wait 1–2 minutes for provisioning).",
-        "Open Project Settings → API: copy the Project URL (`https://xxxxx.supabase.co`) into Project URL.",
-        "On the same page copy the `service_role` / secret key into API Key. Never use the anon key — the snapshot contains plaintext credentials.",
-        "Open SQL Editor → New query, paste the table SQL below and Run it once.",
+        "Create an organization at https://supabase.com — the onboarding questionnaire doesn't affect the free plan, just keep Plan = `Free`.",
+        "Create a project in the organization (pick the region closest to you, e.g. Singapore / Tokyo) and wait until its status turns `Healthy`.",
+        "Open the left-nav `SQL Editor`, paste the table SQL below and click `Run` once. The Table Editor's `New Table` works too, but tables created there get RLS enabled by default.",
+        "Copy the Project URL: click the green `Connect` button on the project home — the `App Frameworks` / `API` tab shows Project URL and keys; or open Project Settings → API Keys.",
+        "In API Keys open the `Legacy anon, service_role API keys` tab and copy the `service_role` / secret key into API Key — never the anon key (the snapshot contains plaintext credentials). New-style `sb_publishable_...` keys are public client keys and won't work here.",
         "Save settings, turn on Enable, then click Back up now.",
       ],
       note: "Free plan: 500 MB database with unlimited API requests, but projects pause after 7 days of inactivity — restore the project before the next backup. Keep sync_blob closed to anon access.",
