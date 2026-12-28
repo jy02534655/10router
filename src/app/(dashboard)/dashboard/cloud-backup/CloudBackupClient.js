@@ -18,6 +18,17 @@ const PROVIDER_META = {
       { key: "tursoUrl", label: "Database URL", placeholder: "libsql://your-db.turso.io" },
       { key: "token", label: "Auth Token", placeholder: "eyJ...", secret: true },
     ],
+    tutorial: {
+      title: "How to set up Turso",
+      steps: [
+        "Sign up / sign in at https://app.turso.tech (or install the Turso CLI and run `turso auth signup`).",
+        "Create a database: Dashboard → Create Database (pick the region closest to you), or run `turso db create 10router-backup`.",
+        "Copy the Database URL from the database overview — it looks like `libsql://<name>-<org>.turso.io` — and paste it into Database URL.",
+        "Create a token: run `turso db tokens create 10router-backup`, or create one in the dashboard, then paste it into Auth Token.",
+        "Save settings, turn on Enable, then click Back up now. The `sync_blob` table is created automatically on the first backup.",
+      ],
+      note: "Tokens are shown only once — keep them like a password. The free plan is plenty for configuration snapshots (usually a few hundred KB).",
+    },
   },
   cloudflare: {
     label: "Cloudflare D1",
@@ -28,6 +39,17 @@ const PROVIDER_META = {
       { key: "databaseId", label: "Database ID", placeholder: "D1 Database ID" },
       { key: "apiToken", label: "API Token", placeholder: "D1 编辑权限的 API Token", secret: true },
     ],
+    tutorial: {
+      title: "How to set up Cloudflare D1",
+      steps: [
+        "Sign in at https://dash.cloudflare.com and open Storage & Databases → D1 SQL Database in the left sidebar.",
+        "Click Create to make a D1 database (e.g. `10router-backup`), then copy its Database ID from the database overview.",
+        "Copy your Account ID from the dashboard URL (`dash.cloudflare.com/<account-id>/...`) or the overview page's right sidebar.",
+        "Create an API Token: avatar → My Profile → API Tokens → Create Token, use the D1 template (Account → D1 → Edit), then copy the token.",
+        "Save settings, turn on Enable, then click Back up now. The `sync_blob` table is created automatically on the first backup.",
+      ],
+      note: "The token is shown only once. Large snapshots are split into 64 KB chunks, so every SQL statement stays under D1's 100 KB single-query limit.",
+    },
   },
   supabase: {
     label: "Supabase",
@@ -37,8 +59,28 @@ const PROVIDER_META = {
       { key: "supabaseUrl", label: "Project URL", placeholder: "https://xxxxx.supabase.co" },
       { key: "apiKey", label: "API Key (service_role)", placeholder: "sb_secret_... / service_role key", secret: true },
     ],
+    tutorial: {
+      title: "How to set up Supabase",
+      steps: [
+        "Sign in at https://supabase.com/dashboard and click New project (wait 1–2 minutes for provisioning).",
+        "Open Project Settings → API: copy the Project URL (`https://xxxxx.supabase.co`) into Project URL.",
+        "On the same page copy the `service_role` / secret key into API Key. Never use the anon key — the snapshot contains plaintext credentials.",
+        "Open SQL Editor → New query, paste the table SQL below and Run it once.",
+        "Save settings, turn on Enable, then click Back up now.",
+      ],
+      note: "Free projects pause after 7 days of inactivity — restore the project before the next backup. Keep sync_blob closed to anon access.",
+    },
   },
 };
+
+// 把含 `code` 的句子渲染成带内联代码的文字。
+function renderWithCode(text) {
+  return text.split(/(`[^`]+`)/g).map((part, i) =>
+    part.startsWith("`") && part.endsWith("`")
+      ? <code key={i} className="px-1 py-0.5 rounded bg-surface-2 text-text-main font-mono">{part.slice(1, -1)}</code>
+      : <span key={i}>{part}</span>
+  );
+}
 
 function formatBytes(bytes) {
   const n = Number(bytes);
@@ -92,6 +134,7 @@ export default function CloudBackupClient() {
   const [logsLoading, setLogsLoading] = useState(false);
   const [remoteRunning, setRemoteRunning] = useState(false);
   const [sqlOpen, setSqlOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState("");
   const [, setLocaleTick] = useState(0);
 
   useEffect(() => onLocaleChange(() => setLocaleTick((v) => v + 1)), []);
@@ -345,7 +388,17 @@ export default function CloudBackupClient() {
                       </div>
                       {form.last_error && <p className="text-red-500 break-all">{form.last_error}</p>}
                     </div>
-                    <p className="text-xs text-text-muted">{translate(meta.help)}</p>
+                    <div className="flex flex-col gap-1.5">
+                      <p className="text-xs text-text-muted">{translate(meta.help)}</p>
+                      <button
+                        type="button"
+                        onClick={() => setTutorialOpen((v) => (v === provider ? "" : provider))}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline self-start"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">menu_book</span>
+                        {tutorialOpen === provider ? translate("Hide tutorial") : translate("Setup tutorial")}
+                      </button>
+                    </div>
                   </div>
 
                   {/* 右侧：配置字段 + 操作按钮 */}
@@ -424,6 +477,21 @@ export default function CloudBackupClient() {
                     </div>
                   </div>
                 </div>
+
+                {tutorialOpen === provider && (
+                  <div className="mt-4 pt-4 border-t border-border">
+                    <h4 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-sky-500 text-[18px]">menu_book</span>
+                      {translate(meta.tutorial.title)}
+                    </h4>
+                    <ol className="list-decimal pl-5 space-y-1.5 text-xs text-text-main">
+                      {meta.tutorial.steps.map((step, idx) => (
+                        <li key={idx} className="leading-relaxed">{renderWithCode(translate(step))}</li>
+                      ))}
+                    </ol>
+                    <p className="mt-2.5 text-xs text-amber-600 dark:text-amber-400">{translate(meta.tutorial.note)}</p>
+                  </div>
+                )}
               </Card>
             );
           })}
