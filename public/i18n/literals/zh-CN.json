@@ -2593,18 +2593,18 @@
   "Copy the Database URL from the database overview — it looks like `libsql://<name>-<org>.turso.io` — and paste it into Database URL.": "在数据库概览页复制 Database URL（形如 `libsql://<name>-<org>.turso.io`），填到上面的 Database URL。",
   "Create a token: run `turso db tokens create 10router-backup`, or create one in the dashboard, then paste it into Auth Token.": "创建 Token：执行 `turso db tokens create 10router-backup`，或在控制台创建，然后填到 Auth Token。",
   "Save settings, turn on Enable, then click Back up now. The `sync_blob` table is created automatically on the first backup.": "保存设置，打开启用开关，点「立即备份」。首次备份会自动创建 `sync_blob` 表。",
-  "Tokens are shown only once — keep them like a password. The free plan is plenty for configuration snapshots (usually a few hundred KB).": "Token 只显示一次——请像密码一样保管。免费套餐足够存放配置快照（通常只有几百 KB）。",
   "How to set up Cloudflare D1": "如何配置 Cloudflare D1",
   "Sign in at https://dash.cloudflare.com and open Storage & Databases → D1 SQL Database in the left sidebar.": "登录 https://dash.cloudflare.com，在左侧打开 Storage & Databases → D1 SQL Database。",
   "Click Create to make a D1 database (e.g. `10router-backup`), then copy its Database ID from the database overview.": "点 Create 新建 D1 数据库（名称如 `10router-backup`），在数据库概览页复制 Database ID。",
   "Copy your Account ID from the dashboard URL (`dash.cloudflare.com/<account-id>/...`) or the overview page's right sidebar.": "在控制台地址栏（`dash.cloudflare.com/<account-id>/...`）或概览页右侧复制 Account ID。",
   "Create an API Token: avatar → My Profile → API Tokens → Create Token, use the D1 template (Account → D1 → Edit), then copy the token.": "创建 API Token：头像 → My Profile → API Tokens → Create Token，选 D1 模板（Account → D1 → Edit），生成后复制 Token。",
-  "The token is shown only once. Large snapshots are split into 64 KB chunks, so every SQL statement stays under D1's 100 KB single-query limit.": "Token 只显示一次。较大的快照会按 64 KB 分片，每条 SQL 都在 D1 单条 100 KB 限制以内。",
   "How to set up Supabase": "如何配置 Supabase",
   "Sign in at https://supabase.com/dashboard and click New project (wait 1–2 minutes for provisioning).": "登录 https://supabase.com/dashboard，点 New project 新建项目（等 1–2 分钟初始化完成）。",
   "Open Project Settings → API: copy the Project URL (`https://xxxxx.supabase.co`) into Project URL.": "打开 Project Settings → API，复制 Project URL（`https://xxxxx.supabase.co`）填到上面的 Project URL。",
   "On the same page copy the `service_role` / secret key into API Key. Never use the anon key — the snapshot contains plaintext credentials.": "在同一页复制 `service_role` / secret key 填到 API Key。不要用 anon key——快照里含明文凭据。",
   "Open SQL Editor → New query, paste the table SQL below and Run it once.": "打开 SQL Editor → New query，粘贴下面的建表 SQL 并 Run 一次。",
   "Save settings, turn on Enable, then click Back up now.": "保存设置，打开启用开关，点「立即备份」。",
-  "Free projects pause after 7 days of inactivity — restore the project before the next backup. Keep sync_blob closed to anon access.": "免费项目 7 天不活动会被暂停——下次备份前需要先恢复项目。不要把 sync_blob 开放给 anon 访问。"
+  "Tokens are shown only once — keep them like a password. Free plan: 5 GB storage, 500M row reads / 10M row writes per month, 3 GB sync traffic, and databases never sleep — plenty for config snapshots (a few hundred KB).": "Token 只显示一次——请像密码一样保管。免费套餐：5GB 存储、每月 5 亿行读 / 1000 万行写、3GB 同步流量，数据库不休眠——配置快照（通常几百 KB）完全够用。",
+  "The token is shown only once. Free tier: 5 GB storage, 5M row reads / 100K row writes per day. Large snapshots are split into 64 KB chunks, so every SQL statement stays under D1's 100 KB single-query limit.": "Token 只显示一次。免费层：5GB 存储、每天 500 万行读 / 10 万行写。较大的快照会按 64 KB 分片，每条 SQL 都在 D1 单条 100 KB 限制以内。",
+  "Free plan: 500 MB database with unlimited API requests, but projects pause after 7 days of inactivity — restore the project before the next backup. Keep sync_blob closed to anon access.": "免费套餐：500MB 数据库、不限 API 请求，但项目闲置 7 天会被暂停——下次备份前需要先恢复项目。不要把 sync_blob 开放给 anon 访问。"
 }

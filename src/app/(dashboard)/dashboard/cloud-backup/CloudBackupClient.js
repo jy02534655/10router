@@ -27,7 +27,7 @@ const PROVIDER_META = {
         "Create a token: run `turso db tokens create 10router-backup`, or create one in the dashboard, then paste it into Auth Token.",
         "Save settings, turn on Enable, then click Back up now. The `sync_blob` table is created automatically on the first backup.",
       ],
-      note: "Tokens are shown only once — keep them like a password. The free plan is plenty for configuration snapshots (usually a few hundred KB).",
+      note: "Tokens are shown only once — keep them like a password. Free plan: 5 GB storage, 500M row reads / 10M row writes per month, 3 GB sync traffic, and databases never sleep — plenty for config snapshots (a few hundred KB).",
     },
   },
   cloudflare: {
@@ -48,7 +48,7 @@ const PROVIDER_META = {
         "Create an API Token: avatar → My Profile → API Tokens → Create Token, use the D1 template (Account → D1 → Edit), then copy the token.",
         "Save settings, turn on Enable, then click Back up now. The `sync_blob` table is created automatically on the first backup.",
       ],
-      note: "The token is shown only once. Large snapshots are split into 64 KB chunks, so every SQL statement stays under D1's 100 KB single-query limit.",
+      note: "The token is shown only once. Free tier: 5 GB storage, 5M row reads / 100K row writes per day. Large snapshots are split into 64 KB chunks, so every SQL statement stays under D1's 100 KB single-query limit.",
     },
   },
   supabase: {
@@ -68,7 +68,7 @@ const PROVIDER_META = {
         "Open SQL Editor → New query, paste the table SQL below and Run it once.",
         "Save settings, turn on Enable, then click Back up now.",
       ],
-      note: "Free projects pause after 7 days of inactivity — restore the project before the next backup. Keep sync_blob closed to anon access.",
+      note: "Free plan: 500 MB database with unlimited API requests, but projects pause after 7 days of inactivity — restore the project before the next backup. Keep sync_blob closed to anon access.",
     },
   },
 };
