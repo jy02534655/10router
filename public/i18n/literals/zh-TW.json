@@ -1571,5 +1571,10 @@
   "Open the left-nav `SQL Editor`, paste the table SQL below and click `Run` once. The Table Editor's `New Table` works too, but tables created there get RLS enabled by default.": "左側打開 `SQL Editor`，把下方的建表 SQL 貼進去點一次 `Run`。用 Table Editor 的 New Table 也可以，但那裡建的表預設開啟 RLS，之後要另配策略。",
   "Copy the Project URL: click the green `Connect` button on the project home — the `App Frameworks` / `API` tab shows Project URL and keys; or open Project Settings → API Keys.": "複製 Project URL：專案首頁點綠色 `Connect` 按鈕，`App Frameworks` / `API` 標籤裡有 Project URL 和各種 Key；或到 Project Settings → API Keys 頁面。",
   "In API Keys open the `Legacy anon, service_role API keys` tab and copy the `service_role` / secret key into API Key — never the anon key (the snapshot contains plaintext credentials). New-style `sb_publishable_...` keys are public client keys and won't work here.": "在 API Keys 的 `Legacy anon, service_role API keys` 標籤裡複製 `service_role` / secret key 填到 API Key——不要用 anon key（備份含明文憑據）。新版 `sb_publishable_...` 是客戶端公開密鑰，這裡用不了。",
-  "Save settings, turn on Enable, then click Back up now. The `sync_blob` table is created automatically on the first backup.": "保存設定、打開啟用開關，然後點「立即備份」。首次備份時會自動建立 `sync_blob` 表。"
+  "Save settings, turn on Enable, then click Back up now. The `sync_blob` table is created automatically on the first backup.": "保存設定、打開啟用開關，然後點「立即備份」。首次備份時會自動建立 `sync_blob` 表。",
+  "Account ID: the 32-char hex string right after dash.cloudflare.com/ in the address bar": "Account ID 就在地址列：dash.cloudflare.com/ 後面那串 32 位十六進位字元",
+  "Permission groups: expand 开发人员平台 → D1 → Edit": "權限群組：展開「開發人員平台」→ 找到 D1 → 勾選 Edit",
+  "Or pick the 编辑 Cloudflare Workers preset (13 permissions, includes D1)": "或者直接選「編輯 Cloudflare Workers」預設（13 項權限，含 D1）",
+  "Create organization: the questionnaire is optional, keep Plan = Free": "建立組織：問卷可選填，Plan 保持 Free",
+  "Project home: Status Healthy, Project URL and the green Connect button": "專案首頁：狀態 Healthy、Project URL，以及綠色 Connect 按鈕"
 }

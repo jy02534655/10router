@@ -42,10 +42,19 @@ const PROVIDER_META = {
     tutorial: {
       title: "How to set up Cloudflare D1",
       steps: [
-        "Log in at https://dash.cloudflare.com — your Account ID is the 32-char hex string right after `dash.cloudflare.com/` in the address bar (or the right sidebar's Account ID field; or run `npx wrangler whoami`).",
+        {
+          text: "Log in at https://dash.cloudflare.com — your Account ID is the 32-char hex string right after `dash.cloudflare.com/` in the address bar (or the right sidebar's Account ID field; or run `npx wrangler whoami`).",
+          images: [{ src: "/cloud-backup/d1-account-id.jpg", caption: "Account ID: the 32-char hex string right after dash.cloudflare.com/ in the address bar" }],
+        },
         "Open Storage & Databases (存储和数据库) → D1 SQL Database in the left sidebar. No database yet? Click Create Database first (pick the region closest to you), then open the database detail page and copy its Database ID. Can't find the menu? Search `D1` in the top quick-search box.",
         "Click your avatar (top right) → My Profile → API Tokens → Create Token → Create Custom Token, and name it e.g. `10router-d1-sync`.",
-        "In the permission groups expand Developer Platform (开发人员平台), find `D1` and check `Edit` (it already includes read). Also deploying a proxy Worker? The `Edit Cloudflare Workers` preset (13 permissions) covers D1 too. Account Resources: Include → your own account.",
+        {
+          text: "In the permission groups expand Developer Platform (开发人员平台), find `D1` and check `Edit` (it already includes read). Also deploying a proxy Worker? The `Edit Cloudflare Workers` preset (13 permissions) covers D1 too. Account Resources: Include → your own account.",
+          images: [
+            { src: "/cloud-backup/d1-token-permissions.jpg", caption: "Permission groups: expand 开发人员平台 → D1 → Edit" },
+            { src: "/cloud-backup/d1-token-presets.jpg", caption: "Or pick the 编辑 Cloudflare Workers preset (13 permissions, includes D1)" },
+          ],
+        },
         "Continue to summary → Create Token, then copy it immediately — the full token is shown only once — and paste it into API Token.",
         "No domain needed: 10router calls the D1 REST API on `api.cloudflare.com` directly, so manual or low-frequency scheduled sync works without a Worker or CORS setup.",
       ],
@@ -63,8 +72,14 @@ const PROVIDER_META = {
     tutorial: {
       title: "How to set up Supabase",
       steps: [
-        "Create an organization at https://supabase.com — the onboarding questionnaire doesn't affect the free plan, just keep Plan = `Free`.",
-        "Create a project in the organization (pick the region closest to you, e.g. Singapore / Tokyo) and wait until its status turns `Healthy`.",
+        {
+          text: "Create an organization at https://supabase.com — the onboarding questionnaire doesn't affect the free plan, just keep Plan = `Free`.",
+          images: [{ src: "/cloud-backup/supabase-create-org.jpg", caption: "Create organization: the questionnaire is optional, keep Plan = Free" }],
+        },
+        {
+          text: "Create a project in the organization (pick the region closest to you, e.g. Singapore / Tokyo) and wait until its status turns `Healthy`.",
+          images: [{ src: "/cloud-backup/supabase-project-home.jpg", caption: "Project home: Status Healthy, Project URL and the green Connect button" }],
+        },
         "Open the left-nav `SQL Editor`, paste the table SQL below and click `Run` once. The Table Editor's `New Table` works too, but tables created there get RLS enabled by default.",
         "Copy the Project URL: click the green `Connect` button on the project home — the `App Frameworks` / `API` tab shows Project URL and keys; or open Project Settings → API Keys.",
         "In API Keys open the `Legacy anon, service_role API keys` tab and copy the `service_role` / secret key into API Key — never the anon key (the snapshot contains plaintext credentials). New-style `sb_publishable_...` keys are public client keys and won't work here.",
@@ -485,10 +500,35 @@ export default function CloudBackupClient() {
                       <span className="material-symbols-outlined text-sky-500 text-[18px]">menu_book</span>
                       {translate(meta.tutorial.title)}
                     </h4>
-                    <ol className="list-decimal pl-5 space-y-1.5 text-xs text-text-main">
-                      {meta.tutorial.steps.map((step, idx) => (
-                        <li key={idx} className="leading-relaxed">{renderWithCode(translate(step))}</li>
-                      ))}
+                    <ol className="list-decimal pl-5 space-y-2.5 text-xs text-text-main">
+                      {meta.tutorial.steps.map((step, idx) => {
+                        const text = typeof step === "string" ? step : step.text;
+                        const images = typeof step === "string" ? [] : (step.images || []);
+                        return (
+                          <li key={idx} className="leading-relaxed">
+                            {renderWithCode(translate(text))}
+                            {images.length > 0 && (
+                              <div className="mt-2 flex flex-wrap items-start gap-3">
+                                {images.map((img) => (
+                                  <figure key={img.src} className="m-0">
+                                    <a href={img.src} target="_blank" rel="noreferrer">
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={img.src}
+                                        alt={translate(img.caption)}
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="block w-[340px] max-w-full rounded-lg border border-border hover:opacity-90"
+                                      />
+                                    </a>
+                                    <figcaption className="mt-1 text-[11px] text-text-muted">{translate(img.caption)}</figcaption>
+                                  </figure>
+                                ))}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ol>
                     <p className="mt-2.5 text-xs text-amber-600 dark:text-amber-400">{translate(meta.tutorial.note)}</p>
                   </div>
