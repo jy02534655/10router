@@ -1544,5 +1544,7 @@
   "Backup": "備份",
   "Never": "從未",
   "Loading…": "載入中…",
-  "Back up all enabled": "備份全部已啟用雲端"
+  "Back up all enabled": "備份全部已啟用雲端",
+  "Table SQL": "建表 SQL",
+  "Hide SQL": "收起 SQL"
 }

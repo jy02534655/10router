@@ -91,6 +91,7 @@ export default function CloudBackupClient() {
   const [logs, setLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [remoteRunning, setRemoteRunning] = useState(false);
+  const [sqlOpen, setSqlOpen] = useState(false);
   const [, setLocaleTick] = useState(0);
 
   useEffect(() => onLocaleChange(() => setLocaleTick((v) => v + 1)), []);
@@ -305,112 +306,123 @@ export default function CloudBackupClient() {
           )}
         </Card>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="flex flex-col gap-4">
           {PROVIDER_ORDER.map((provider) => {
             const meta = PROVIDER_META[provider];
             const form = forms[provider];
             const saving = savingProvider === provider;
             const configured = form.configured;
             return (
-              <Card key={provider} className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sky-500">{meta.icon}</span>
-                    <h3 className="text-base font-semibold">{meta.label}</h3>
-                  </div>
-                  <Toggle
-                    size="sm"
-                    checked={form.enabled}
-                    disabled={busy || saving}
-                    onChange={(enabled) => saveProvider(provider, { enabled })}
-                    label={translate("Enable")}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  {meta.fields.map((field) => {
-                    const secretSaved = field.secret && form.config[field.key] === "***";
-                    return (
-                      <Input
-                        key={field.key}
-                        label={field.label}
-                        type={field.secret ? "password" : "text"}
-                        value={form.config[field.key] || ""}
-                        onChange={(e) => updateField(provider, field.key, e.target.value)}
-                        placeholder={secretSaved ? translate("Saved — leave blank to keep") : field.placeholder}
-                        autoComplete="off"
-                      />
-                    );
-                  })}
-
-                  <Input
-                    label={translate("Auto backup interval (minutes)")}
-                    type="number"
-                    min={1}
-                    max={4320}
-                    value={form.intervalMin}
-                    onChange={(e) => updateForm(provider, { intervalMin: e.target.value })}
-                    placeholder={translate("Blank = disabled (1-4320)")}
-                  />
-
-                  <p className="text-xs text-text-muted">{translate(meta.help)}</p>
-
-                  {provider === "supabase" && (
-                    <div className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-text-muted">{translate("Table SQL (run in Supabase SQL Editor)")}</span>
-                        <Button variant="ghost" size="xs" icon="content_copy" onClick={copySql}>
-                          {translate("Copy SQL")}
-                        </Button>
+              <Card key={provider} className="p-4 sm:p-5">
+                <div className="flex flex-col lg:flex-row lg:items-start gap-4">
+                  {/* 左侧：provider 身份 + 启停 + 上次结果 */}
+                  <div className="lg:w-48 lg:shrink-0 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="size-9 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-lg">{meta.icon}</span>
+                        </span>
+                        <h3 className="text-base font-semibold">{meta.label}</h3>
                       </div>
-                      <pre className="text-xs p-2 rounded-lg bg-bg border border-border overflow-x-auto whitespace-pre">{SUPABASE_TABLE_SQL}</pre>
+                      <Toggle
+                        size="sm"
+                        checked={form.enabled}
+                        disabled={busy || saving}
+                        onChange={(enabled) => saveProvider(provider, { enabled })}
+                        label={translate("Enable")}
+                      />
                     </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-2 mt-auto pt-2 border-t border-border">
-                  <Button variant="secondary" size="sm" icon="save" onClick={() => saveProvider(provider)} loading={saving} disabled={busy}>
-                    {translate("Save settings")}
-                  </Button>
-                  <Button
-                    variant="success"
-                    size="sm"
-                    icon="cloud_upload"
-                    onClick={() => handleRun(provider)}
-                    loading={running}
-                    disabled={busy || !configured}
-                  >
-                    {translate("Back up now")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon="cloud_download"
-                    onClick={() => setRestoringProvider(provider)}
-                    loading={restoring}
-                    disabled={busy || !configured}
-                  >
-                    {translate("Restore")}
-                  </Button>
-                  {configured && (
-                    <Button variant="ghost" size="sm" icon="delete" onClick={() => handleRemove(provider)} disabled={busy || saving}>
-                      {translate("Remove")}
-                    </Button>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-1 text-xs text-text-muted">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>{translate("Last backup")}</span>
-                    <span>{form.last_backup_at ? formatTime(form.last_backup_at) : translate("Never")}</span>
+                    <div className="flex flex-col gap-1 text-xs text-text-muted">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{translate("Last backup")}</span>
+                        <span>{form.last_backup_at ? formatTime(form.last_backup_at) : translate("Never")}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{translate("Last result")}</span>
+                        <span className={form.last_status === "ok" ? "text-green-600 dark:text-green-400" : form.last_status === "error" ? "text-red-500" : ""}>
+                          {form.last_status === "ok" ? translate("Success") : form.last_status === "error" ? translate("Failed") : "-"}
+                        </span>
+                      </div>
+                      {form.last_error && <p className="text-red-500 break-all">{form.last_error}</p>}
+                    </div>
+                    <p className="text-xs text-text-muted">{translate(meta.help)}</p>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span>{translate("Last result")}</span>
-                    <span className={form.last_status === "ok" ? "text-green-600 dark:text-green-400" : form.last_status === "error" ? "text-red-500" : ""}>
-                      {form.last_status === "ok" ? translate("Success") : form.last_status === "error" ? translate("Failed") : "-"}
-                    </span>
+
+                  {/* 右侧：配置字段 + 操作按钮 */}
+                  <div className="flex-1 min-w-0 flex flex-col gap-3 lg:border-l lg:border-border lg:pl-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {meta.fields.map((field) => {
+                        const secretSaved = field.secret && form.config[field.key] === "***";
+                        return (
+                          <Input
+                            key={field.key}
+                            label={field.label}
+                            type={field.secret ? "password" : "text"}
+                            value={form.config[field.key] || ""}
+                            onChange={(e) => updateField(provider, field.key, e.target.value)}
+                            placeholder={secretSaved ? translate("Saved — leave blank to keep") : field.placeholder}
+                            autoComplete="off"
+                          />
+                        );
+                      })}
+                      <Input
+                        label={translate("Auto backup interval (minutes)")}
+                        type="number"
+                        min={1}
+                        max={4320}
+                        value={form.intervalMin}
+                        onChange={(e) => updateForm(provider, { intervalMin: e.target.value })}
+                        placeholder={translate("Blank = disabled (1-4320)")}
+                      />
+                    </div>
+
+                    {provider === "supabase" && (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center gap-2">
+                          <Button variant="ghost" size="xs" icon="code" onClick={() => setSqlOpen((v) => !v)}>
+                            {sqlOpen ? translate("Hide SQL") : translate("Table SQL")}
+                          </Button>
+                          <Button variant="ghost" size="xs" icon="content_copy" onClick={copySql}>
+                            {translate("Copy SQL")}
+                          </Button>
+                        </div>
+                        {sqlOpen && (
+                          <pre className="text-xs p-3 rounded-lg bg-bg border border-border overflow-auto max-h-32 whitespace-pre-wrap break-all">{SUPABASE_TABLE_SQL}</pre>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+                      <Button variant="secondary" size="sm" icon="save" onClick={() => saveProvider(provider)} loading={saving} disabled={busy}>
+                        {translate("Save settings")}
+                      </Button>
+                      <Button
+                        variant="success"
+                        size="sm"
+                        icon="cloud_upload"
+                        onClick={() => handleRun(provider)}
+                        loading={running}
+                        disabled={busy || !configured}
+                      >
+                        {translate("Back up now")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon="cloud_download"
+                        onClick={() => setRestoringProvider(provider)}
+                        loading={restoring}
+                        disabled={busy || !configured}
+                      >
+                        {translate("Restore")}
+                      </Button>
+                      {configured && (
+                        <Button variant="ghost" size="sm" icon="delete" onClick={() => handleRemove(provider)} disabled={busy || saving}>
+                          {translate("Remove")}
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  {form.last_error && <p className="text-red-500 break-all">{form.last_error}</p>}
                 </div>
               </Card>
             );

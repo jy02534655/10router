@@ -2582,5 +2582,7 @@
   "Restore": "恢复",
   "Backup": "备份",
   "Loading…": "加载中…",
-  "Back up all enabled": "备份全部已启用云端"
+  "Back up all enabled": "备份全部已启用云端",
+  "Table SQL": "建表 SQL",
+  "Hide SQL": "收起 SQL"
 }
