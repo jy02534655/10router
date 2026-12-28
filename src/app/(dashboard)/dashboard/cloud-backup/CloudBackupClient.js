@@ -308,7 +308,7 @@ export default function CloudBackupClient() {
   const enabledCount = PROVIDER_ORDER.filter((p) => forms[p]?.enabled).length;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-0">
+    <div className="max-w-5xl mx-auto px-4 sm:px-0">
       <div className="flex flex-col gap-6">
         <Card>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -357,16 +357,16 @@ export default function CloudBackupClient() {
             const configured = form.configured;
             return (
               <Card key={provider} className="p-4 sm:p-5">
-                <div className="flex flex-col lg:flex-row lg:items-start gap-4">
+                <div className="flex flex-col lg:flex-row lg:items-stretch gap-4 lg:gap-6">
                   {/* 左侧：provider 身份 + 启停 + 上次结果 */}
-                  <div className="lg:w-48 lg:shrink-0 flex flex-col gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="size-9 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                          <span className="material-symbols-outlined text-lg">{meta.icon}</span>
-                        </span>
-                        <h3 className="text-base font-semibold">{meta.label}</h3>
-                      </div>
+                  <div className="lg:w-56 lg:shrink-0 flex flex-col gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="size-9 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-lg">{meta.icon}</span>
+                      </span>
+                      <h3 className="text-base font-semibold whitespace-nowrap">{meta.label}</h3>
+                    </div>
+                    <div>
                       <Toggle
                         size="sm"
                         checked={form.enabled}
@@ -377,32 +377,21 @@ export default function CloudBackupClient() {
                     </div>
                     <div className="flex flex-col gap-1 text-xs text-text-muted">
                       <div className="flex items-center justify-between gap-2">
-                        <span>{translate("Last backup")}</span>
-                        <span>{form.last_backup_at ? formatTime(form.last_backup_at) : translate("Never")}</span>
+                        <span className="whitespace-nowrap">{translate("Last backup")}</span>
+                        <span className="text-right">{form.last_backup_at ? formatTime(form.last_backup_at) : translate("Never")}</span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span>{translate("Last result")}</span>
+                        <span className="whitespace-nowrap">{translate("Last result")}</span>
                         <span className={form.last_status === "ok" ? "text-green-600 dark:text-green-400" : form.last_status === "error" ? "text-red-500" : ""}>
                           {form.last_status === "ok" ? translate("Success") : form.last_status === "error" ? translate("Failed") : "-"}
                         </span>
                       </div>
                       {form.last_error && <p className="text-red-500 break-all">{form.last_error}</p>}
                     </div>
-                    <div className="flex flex-col gap-1.5">
-                      <p className="text-xs text-text-muted">{translate(meta.help)}</p>
-                      <button
-                        type="button"
-                        onClick={() => setTutorialOpen((v) => (v === provider ? "" : provider))}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline self-start"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">menu_book</span>
-                        {tutorialOpen === provider ? translate("Hide tutorial") : translate("Setup tutorial")}
-                      </button>
-                    </div>
                   </div>
 
-                  {/* 右侧：配置字段 + 操作按钮 */}
-                  <div className="flex-1 min-w-0 flex flex-col gap-3 lg:border-l lg:border-border lg:pl-5">
+                  {/* 右侧：配置字段 + 说明/教程 + 操作按钮 */}
+                  <div className="flex-1 min-w-0 flex flex-col gap-3 lg:border-l lg:border-border lg:pl-6">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {meta.fields.map((field) => {
                         const secretSaved = field.secret && form.config[field.key] === "***";
@@ -427,6 +416,18 @@ export default function CloudBackupClient() {
                         onChange={(e) => updateForm(provider, { intervalMin: e.target.value })}
                         placeholder={translate("Blank = disabled (1-4320)")}
                       />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p className="text-xs text-text-muted flex-1 min-w-[240px]">{translate(meta.help)}</p>
+                      <button
+                        type="button"
+                        onClick={() => setTutorialOpen((v) => (v === provider ? "" : provider))}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline whitespace-nowrap"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">menu_book</span>
+                        {tutorialOpen === provider ? translate("Hide tutorial") : translate("Setup tutorial")}
+                      </button>
                     </div>
 
                     {provider === "supabase" && (
