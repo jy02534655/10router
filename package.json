@@ -8,7 +8,7 @@
   },
   "scripts": {
     "predev": "node scripts/clean-next.mjs",
-    "dev": "next dev --port 20128",
+    "dev": "next dev --port 20127",
     "predev:webpack": "node scripts/clean-next.mjs",
     "dev:webpack": "next dev --webpack --port 20127",
     "build": "node --max-old-space-size=24576 node_modules/next/dist/bin/next build --webpack",
