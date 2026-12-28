@@ -3,4 +3,3 @@ package-lock.json
 .vite/
 coverage/
 results.json
-automation/report/

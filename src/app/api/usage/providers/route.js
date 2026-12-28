@@ -39,9 +39,7 @@ export async function GET() {
         name = nodeMap[providerId];
       } else {
         const providerConfig = getProviderByAlias(providerId) || AI_PROVIDERS[providerId];
-        if (providerConfig?.name) {
-          name = providerConfig.name;
-        }
+        if (providerConfig?.name) name = providerConfig.name;
       }
       return { id: providerId, name };
     });

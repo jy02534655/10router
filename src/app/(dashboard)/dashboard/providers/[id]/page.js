@@ -3183,7 +3183,8 @@ export default function ProviderDetailPage() {
         />
       )}
       <AddApiKeyModal
-        isOpen={showAddApiKeyModal}        provider={providerId}
+        isOpen={showAddApiKeyModal}
+        provider={providerId}
         providerName={providerInfo.name}
         isCompatible={isCompatible}
         isAnthropic={isAnthropicCompatible}

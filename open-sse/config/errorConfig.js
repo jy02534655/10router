@@ -70,11 +70,6 @@ const COOLDOWN = {
   short: 5 * 1000,
 };
 
-// 突发保护（斜率限流）冷却时长。上游（如火山引擎 RequestBurstTooFast /
-// System protection triggered）判定的是“请求增长斜率”，几秒到几十秒内流量
-// 平缓即恢复，与额度耗尽不同。用 8s 短冷却让渠道级暂停后能快速重探，
-// 而不是走 429 的指数退避把已恢复的渠道长时间锁死。
-export const BURST_COOLDOWN_MS = 8 * 1000;
 // Xiaohuanxiong risk control (429 / code 200109) is account-wide and lasts
 // hours upstream. Park the whole account for 30 minutes, then let the background
 // recovery probe send one tiny request instead of user traffic.
@@ -82,6 +77,11 @@ export const XIAOHUANXIONG_RISK_COOLDOWN_MS = 30 * 60 * 1000;
 // Selection lock expires slightly after the probe is due so the background
 // probe (not a concurrent user request) owns recovery while the scheduler runs.
 export const RISK_CONTROL_PROBE_GRACE_MS = 5 * 60 * 1000;
+// 突发保护（斜率限流）冷却时长。上游（如火山引擎 RequestBurstTooFast /
+// System protection triggered）判定的是“请求增长斜率”，几秒到几十秒内流量
+// 平缓即恢复，与额度耗尽不同。用 8s 短冷却让渠道级暂停后能快速重探，
+// 而不是走 429 的指数退避把已恢复的渠道长时间锁死。
+export const BURST_COOLDOWN_MS = 8 * 1000;
 
 // Channel-level (provider-wide) block durations (ms).
 // Some upstreams reject a *request shape* or an *egress fingerprint* rather than
@@ -253,21 +253,6 @@ export const ERROR_RULES = [
   // Clixad 托管在 Render，Render WAF 按请求内容回 403 HTML（路径穿越、; curl … | bash、
   // JNDI、反引号+curl -fL 等字样）。是这一次请求的内容问题，不是账号：cooldown 0，不锁账号、combo 立即穿透。
   { text: "web application firewall", cooldownMs: 0 },
-  // 上游突发保护（斜率限流）：RequestBurstTooFast / System protection triggered /
-  // limit_burst_rate。描述的是“请求增长太快”，不是额度耗尽也不是账号问题；
-  // 必须排在下方 `{ text: "rate limit", backoff: true }` 之前，否则会走指数退避
-  // 把几秒即恢复的渠道长时间剔除。text 为小写子串匹配。
-  //
-  // 评审 P1-1：这里**不再**标 channelScope。burst 曾同时写两本账——本规则的
-  // 8s 供应商冷却 + channelScope 触发的 channelBlock（首犯 60s、5 分钟内复发
-  // 10min），同一次失败在面板/日志里给出两个互相矛盾的剩余时间；流内 200 burst
-  // 走 errorRouter 只写前者，两者行为也不一致。现在 burst 统一只走供应商短冷却
-  // 账本（8s 起、Retry-After 封顶 15s，见 errorRouter 的 burst_rate_limit），
-  // channelScope 只保留给真正的形状/指纹类渠道错误（5 条）。
-  { text: "requestbursttoofast",      cooldownMs: BURST_COOLDOWN_MS },
-  { text: "system protection triggered", cooldownMs: BURST_COOLDOWN_MS },
-  { text: "limit_burst_rate",         cooldownMs: BURST_COOLDOWN_MS },
-  { text: "请求量激增",               cooldownMs: BURST_COOLDOWN_MS },
   // CodeBuddy INTL 转发 Google 模型的 429：Google 的原文 "usage exceeds frequency
   // limit, but don't worry, your usage will reset at 2026-12-22 23:36:08 UTC+8,
   // alternatively, you can switch to the other models…"。文案里没有 "rate limit"

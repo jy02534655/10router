@@ -8,6 +8,5 @@
     },
     "module": "ESNext",
     "moduleResolution": "bundler"
-  },
-  "exclude": ["node_modules", "dist", "build", ".cache", ".output", ".turbo", "coverage"]
+  }
 }
