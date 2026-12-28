@@ -64,10 +64,10 @@ const PROVIDER_META = {
   supabase: {
     label: "Supabase",
     icon: "bolt",
-    help: "Create the table in Supabase SQL Editor first. Backups contain plaintext credentials — use the service_role / secret key and never expose sync_blob to anon.",
+    help: "Create the table in Supabase SQL Editor first. Backups contain plaintext credentials — use the secret key (sb_secret_... or legacy service_role) and never expose sync_blob to anon.",
     fields: [
       { key: "supabaseUrl", label: "Project URL", placeholder: "https://xxxxx.supabase.co" },
-      { key: "apiKey", label: "API Key (service_role)", placeholder: "sb_secret_... / service_role key", secret: true },
+      { key: "apiKey", label: "API Key (secret key)", placeholder: "sb_secret_... / service_role key", secret: true },
     ],
     tutorial: {
       title: "How to set up Supabase",
@@ -81,8 +81,12 @@ const PROVIDER_META = {
           images: [{ src: "/cloud-backup/supabase-project-home.jpg", caption: "Project home: Status Healthy, Project URL and the green Connect button" }],
         },
         "Open the left-nav `SQL Editor`, paste the table SQL below and click `Run` once. The Table Editor's `New Table` works too, but tables created there get RLS enabled by default.",
-        "Copy the Project URL: click the green `Connect` button on the project home — the `App Frameworks` / `API` tab shows Project URL and keys; or open Project Settings → API Keys.",
-        "In API Keys open the `Legacy anon, service_role API keys` tab and copy the `service_role` / secret key into API Key — never the anon key (the snapshot contains plaintext credentials). New-style `sb_publishable_...` keys are public client keys and won't work here.",
+        "Copy the Project URL — it is `https://<project-ref>.supabase.co`, where `<project-ref>` is the id in the address bar (`supabase.com/dashboard/project/<project-ref>/...`); or click the green `Connect` button on the project home.",
+        {
+          text: "Open Project Settings → `API Keys` and scroll to the `Secret keys` section: click the eye icon to reveal, then copy the `sb_secret_...` value (the copy button copies the full key) into API Key. Do not use the `Publishable key` (`sb_publishable_...`) above it — that is a public client key and cannot write here.",
+          images: [{ src: "/cloud-backup/supabase-secret-key.jpg", caption: "API Keys page: copy the sb_secret_... row under Secret keys, not the Publishable key above" }],
+        },
+        "Only see legacy keys? Legacy API keys retire in early 2027 — click `View legacy API keys` and copy the `service_role` key instead, never the `anon` key (the snapshot contains plaintext credentials).",
         "Save settings, turn on Enable, then click Back up now.",
       ],
       note: "Free plan: 500 MB database with unlimited API requests, but projects pause after 7 days of inactivity — restore the project before the next backup. Keep sync_blob closed to anon access.",
