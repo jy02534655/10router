@@ -420,17 +420,7 @@ export default function CloudBackupClient() {
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <p className="text-xs text-text-muted flex-1 min-w-[240px]">{translate(meta.help)}</p>
-                      <button
-                        type="button"
-                        onClick={() => setTutorialOpen((v) => (v === provider ? "" : provider))}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline whitespace-nowrap"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">menu_book</span>
-                        {tutorialOpen === provider ? translate("Hide tutorial") : translate("Setup tutorial")}
-                      </button>
-                    </div>
+                    <p className="text-xs text-text-muted">{translate(meta.help)}</p>
 
                     {provider === "supabase" && (
                       <div className="flex flex-col gap-2">
@@ -449,6 +439,14 @@ export default function CloudBackupClient() {
                     )}
 
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+                      <Button
+                        variant={tutorialOpen === provider ? "secondary" : "outline"}
+                        size="sm"
+                        icon="menu_book"
+                        onClick={() => setTutorialOpen((v) => (v === provider ? "" : provider))}
+                      >
+                        {tutorialOpen === provider ? translate("Hide tutorial") : translate("Setup tutorial")}
+                      </Button>
                       <Button variant="secondary" size="sm" icon="save" onClick={() => saveProvider(provider)} loading={saving} disabled={busy}>
                         {translate("Save settings")}
                       </Button>
