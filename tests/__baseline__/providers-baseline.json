@@ -267,6 +267,7 @@
     "baseUrl": "https://copilot.tencent.com/v2/chat/completions",
     "forceStream": true,
     "thinkingFormat": "openai",
+    "autoEffortPassthrough": true,
     "quirks": {
       "sanitizeToolSchema": true
     },
@@ -296,6 +297,7 @@
     "baseUrl": "https://www.codebuddy.ai/v2/chat/completions",
     "forceStream": true,
     "thinkingFormat": "openai",
+    "autoEffortPassthrough": true,
     "headers": {
       "User-Agent": "IDE/2.191.3 CodeBuddy/2.191.3",
       "X-Product": "SaaS",
@@ -1480,11 +1482,6 @@
       }
     ]
   },
-  "zcode-free": {
-    "baseUrl": "http://127.0.0.1:47860/gateway/zcode/v1/messages",
-    "format": "claude",
-    "noAuth": true
-  },
   "zed": {
     "baseUrl": "https://cloud.zed.dev/completions",
     "format": "openai",
@@ -1661,23 +1658,6 @@
     "timeoutMs": 180000,
     "format": "openai"
   },
-  "zcode-cn": {
-    "baseUrl": "https://zcode.z.ai/api/v1/zcode-plan/anthropic/v1/messages",
-    "format": "claude",
-    "headers": {
-      "Anthropic-Version": "2023-06-01",
-      "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14",
-      "User-Agent": "ZCode/unknown"
-    },
-    "auth": {
-      "combined": true,
-      "header": "Authorization",
-      "scheme": "bearer"
-    },
-    "usage": {
-      "url": "https://zcode.z.ai/api/v1/zcode-plan/billing/current"
-    }
-  },
   "lobsterai": {
     "baseUrl": "https://lobsterai-server.youdao.com/api/proxy/v1/chat/completions",
     "format": "openai",
@@ -1700,6 +1680,21 @@
   "hopscotch": {
     "baseUrl": "https://api.hopscotchlabs.ai/v1/chat/completions",
     "validateUrl": "https://api.hopscotchlabs.ai/v1/models",
+    "thinkingFormat": "openai",
+    "format": "openai"
+  },
+  "trustedrouter": {
+    "baseUrl": "https://api.trustedrouter.com/v1/chat/completions",
+    "validateUrl": "https://api.trustedrouter.com/v1/key",
+    "thinkingFormat": "openai",
+    "headers": {
+      "X-Title": "10Router"
+    },
+    "format": "openai"
+  },
+  "martllm": {
+    "baseUrl": "https://api.martllm.com/v1/chat/completions",
+    "validateUrl": "https://api.martllm.com/v1/balance",
     "thinkingFormat": "openai",
     "format": "openai"
   }

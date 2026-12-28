@@ -154,8 +154,8 @@ function handleSingleModel(body, modelStr) {
 // 按真实聊天入口的顺序执行：先优化候选，再决定快速失败或进入组合。
 async function runCombo(models) {
   const settings = {
-    // 优化器总开关：关闭时冷却只记录不裁剪（779e515f 的既定语义），
-    // 这个用例验证的是裁剪行为（全冷却零请求），所以要开总开关。
+    // 候选过滤受优化器总开关约束；关闭时只记录冷却、不裁剪候选。
+    // 本用例验证真实的跨模型跳过与全冷却快速失败，因此显式开启优化器。
     enabled: true,
     rules: [],
     comboNames: [COMBO_NAME],

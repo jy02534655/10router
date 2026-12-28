@@ -82,7 +82,7 @@ function getConnectionLabelRaw(connection) {
   return name || email || displayName || null;
 }
 
-// 手机号形态账号（zcode-cn 的 131…@phone.local）显示打码；比较/排序逻辑都在
+// 手机号形态账号（如 131…@phone.local）显示打码；比较/排序逻辑都在
 // raw 里用原文判完，这里只罩住最终给人看的字符串。
 export function getConnectionLabel(connection) {
   return maskPhoneAccount(getConnectionLabelRaw(connection)) || null;
@@ -321,6 +321,18 @@ export function getVisiblePageSummary(visibleCount, pageSize, format = formatSho
   const start = 1;
   const end = Math.min(count, size);
   return format({ start, end, total: count });
+}
+
+export function getClientPagination(totalItems, requestedPage, pageSize) {
+  const total = Math.max(0, Number(totalItems) || 0);
+  const size = Math.max(1, Number(pageSize) || 1);
+  const totalPages = Math.max(1, Math.ceil(total / size));
+  const parsedPage = Number.parseInt(String(requestedPage ?? 1), 10);
+  const rawPage = Number.isFinite(parsedPage) ? parsedPage : 1;
+  const page = Math.min(Math.max(1, rawPage), totalPages);
+  const startIndex = (page - 1) * size;
+  const endIndex = startIndex + size;
+  return { page, pageSize: size, total, totalPages, startIndex, endIndex };
 }
 
 export function getSafePagination(pagination, fallbackPageSize) {
@@ -1049,6 +1061,9 @@ export function parseQuotaData(provider, data) {
               ...(quota.checkinToday !== undefined && quota.isCreditBalance === undefined
                 ? { isCreditBalance: true } : {}),
               ...(Number.isInteger(quota.streakDays) && quota.streakDays > 0 ? { streakDays: quota.streakDays } : {}),
+              ...(quota.pending === true ? { pending: true } : {}),
+              ...(typeof quota.effectiveAt === "string" && quota.effectiveAt ? { effectiveAt: quota.effectiveAt } : {}),
+              ...(typeof quota.planName === "string" && quota.planName ? { planName: quota.planName } : {}),
               ...(Number.isFinite(quota.remainingPercentage) ? { remainingPercentage: quota.remainingPercentage } : {}),
               ...(Number.isFinite(quota.percentScale) && quota.percentScale > 0 ? { percentScale: quota.percentScale } : {}),
             });

@@ -29,6 +29,11 @@ export function beijingDayKey(nowMs = Date.now()) {
   return new Date(nowMs + BEIJING_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+// Qoder 业务日以每天 10:00 (UTC+8) 为界，对齐 CreditDaddy DAY_REFRESH_HOUR_UTC8.qoder = 10。
+export function qoderDayKey(nowMs = Date.now()) {
+  return new Date(nowMs + (8 - 10) * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 /**
  * Metadata for every check-in / credit-claim automation shown on the
  * Experimental page (11 daily cards + CodeBuddy CN compensation standalone).
@@ -115,7 +120,7 @@ export const CHECKIN_ITEMS = [
     doneKey: "meooDailyDone",
     providers: ["meoo"],
     slice: "granted",
-    dayKey: localDayKey,
+    dayKey: beijingDayKey,
   },
   {
     key: "qoder",
@@ -123,8 +128,8 @@ export const CHECKIN_ITEMS = [
     settingKey: "qoderCheckin",
     doneKey: "qoderDailyDone",
     providers: ["qoder", "qoder-cn"],
-    slice: "granted",
-    dayKey: localDayKey,
+    slice: "sign-in",
+    dayKey: qoderDayKey,
   },
   {
     key: "xiaohuanxiong",
@@ -132,9 +137,19 @@ export const CHECKIN_ITEMS = [
     settingKey: "xiaohuanxiongCheckin",
     doneKey: "xiaohuanxiongDailyDone",
     providers: ["xiaohuanxiong"],
-    slice: "granted",
+    slice: "sign-in",
     dayKey: beijingDayKey,
     legacyPsdKey: "xiaohuanxiongLastClaim",
+  },
+  {
+    key: "loomy",
+    label: "Loomy",
+    settingKey: "loomyCheckin",
+    doneKey: "loomyDailyDone",
+    providers: ["loomy"],
+    slice: "sign-in",
+    dayKey: beijingDayKey,
+    legacyPsdKey: "loomyLastClaim",
   },
   {
     key: "codebuddy-cn-compensation",
@@ -303,14 +318,11 @@ export function buildCheckinStatusSnapshot({
     // it under "cooling" so the user sees why it isn't claiming instead of it
     // silently disappearing from the dashboard.
     const coolingExtra = typeof predicate === "function"
-      ? allConns.filter(
-          (c) =>
-            c &&
-            item.providers.includes(c.provider) &&
-            !c.external &&
-            isNeedsReauthCooling(c, nowMs) &&
-            !matching.some((m) => m.id === c.id)
-        )
+      ? allConns.filter((c) => {
+          if (!c || !item.providers.includes(c.provider) || c.external) return false;
+          if (!isNeedsReauthCooling(c, nowMs) || matching.some((m) => m.id === c.id)) return false;
+          return true;
+        })
       : [];
 
     const combined = [...matching, ...coolingExtra];
@@ -500,6 +512,7 @@ export async function getCheckinStatusSnapshot(nowMs = Date.now()) {
     meooMod,
     qoderMod,
     xhxMod,
+    loomyMod,
   ] = await Promise.all([
     import("../../lib/localDb.js"),
     import("./minimaxCheckin.js"),
@@ -512,6 +525,7 @@ export async function getCheckinStatusSnapshot(nowMs = Date.now()) {
     import("./meooCheckin.js"),
     import("./qoderCheckin.js"),
     import("./xiaohuanxiongCheckin.js"),
+    import("./loomyCheckin.js"),
   ]);
 
   const [settings, connections] = await Promise.all([
@@ -531,6 +545,7 @@ export async function getCheckinStatusSnapshot(nowMs = Date.now()) {
     meoo: meooMod.isEligibleMeooConnection,
     qoder: qoderMod.isEligibleQoderConnection,
     xiaohuanxiong: xhxMod.isEligibleXiaohuanxiongConnection,
+    loomy: loomyMod.isEligibleLoomyConnection,
     "codebuddy-cn-compensation": codebuddyMod.isEligibleCbcnConnection,
   };
 

@@ -17,7 +17,7 @@ import Modal, { ConfirmModal } from "@/shared/components/Modal";
 // 可达性结果展示 + 默认基座分 fallback。
 import { aggregateModelCapabilityScores, buildCapabilityScores } from "@/lib/optimizer/capabilityScore";
 // 候选排序：分数/供应商/模型列头切换与排序值解析。
-import { resolveSortValue, sortCandidateReasons, sortModelIdsByProviderAndSortValue, sortModelsByProviderAndSortValue, withCandidateSortValue } from "@/lib/optimizer/comboSort";
+import { resolveSortValue, sortCandidateReasons, sortModelIdsBySortValue, sortModelsByProviderAndSortValue, withCandidateSortValue } from "@/lib/optimizer/comboSort";
 // 拖拽排序数组移动工具（探测顺序与缓存刷新回调中使用）。
 // 复用统一模型身份解析：展示用 leaf name，避免各处手工 split。
 import { isModelDisabled, splitModelId } from "@/lib/optimizer/modelIdentity";
@@ -31,8 +31,6 @@ import { providerDisplayName, registerProviderNames } from "@/lib/optimizer/prov
 import { splitEvaluationBatches } from "@/lib/optimizer/displayFormat.js";
 // 模型工具独立词典翻译函数。
 import { translate, translateTemplate } from "./modelToolsI18n";
-// 可达性探针补卡兜底：过滤已删供应商/已移除注册表供应商的残留评估。
-import { buildModelCatalogSet, buildProviderSourceSet, isSupplementableAssessment } from "@/lib/optimizer/providerCatalogFilter";
 // 解析模型最终生效的推荐/价格标签。
 import { resolveModelTag, normalizeModelTagKey } from "@/lib/optimizer/modelTags.js";
 // 同目录拆分出的页签与面板子组件。
@@ -367,13 +365,6 @@ export default function ModelToolsClient() {
   // 每个模型最近一次 text 结论。
   const latestReachability = useMemo(() => latestTextAssessments(assessments), [assessments]);
 
-  // 补卡兜底用的目录索引与已配置来源索引。
-  const catalogIndex = useMemo(() => buildModelCatalogSet(data?.models), [data?.models]);
-  const providerSourceSet = useMemo(
-    () => buildProviderSourceSet(data?.providers, data?.providerNames),
-    [data?.providers, data?.providerNames],
-  );
-
   // 屏蔽供应商集合。
   const shieldedProviderSet = useMemo(
     () => new Set((settings?.shieldedProviders || []).map((provider) => canonicalProviderId(String(provider)))),
@@ -397,9 +388,6 @@ export default function ModelToolsClient() {
     }
     for (const [modelId, assessment] of latestReachability) {
       if (merged.has(modelId)) continue;
-      // 评估里出现但目录没有的模型：只有其供应商仍在目录或已配置时才补卡。
-      // 已删账号/已移除供应商（loomy、teleagent 等）的残留评估不再显示。
-      if (!isSupplementableAssessment(modelId, catalogIndex, providerSourceSet)) continue;
       const disabled = locallyDisabled.has(modelId) || isModelDisabled(data?.disabledModels, modelId);
       // 评估记录里出现但目录未返回的模型补齐繁忙度信息。
       merged.set(modelId, {
@@ -423,7 +411,7 @@ export default function ModelToolsClient() {
       .filter((model) => showDisabledProbe || !model.disabled)
       .filter((model) => !keyword || model.id.toLowerCase().includes(keyword));
     return { cards, hiddenDisabledCount };
-  }, [modelOptions, probeQuery, latestReachability, showDisabledProbe, capabilityScoresFor, locallyDisabled, data?.disabledModels, shieldedProviderSet, busynessByModel, catalogIndex, providerSourceSet]);
+  }, [modelOptions, probeQuery, latestReachability, showDisabledProbe, capabilityScoresFor, locallyDisabled, data?.disabledModels, shieldedProviderSet, busynessByModel]);
   const probeCards = probeView.cards;
   // 可达性探针排序：组间按 settings.providerOrder（未配置字典序兜底）、组内按模型排序值（未配置按综合评分降序）。
   const sortedProbeCards = useMemo(
@@ -628,15 +616,9 @@ export default function ModelToolsClient() {
     }
     return map;
   }, [preview?.reasons, previewSortValues]);
-  // 合并已保存供应商顺序与预览临时草稿，供保存名单与后端生成统一口径。
-  const previewProviderOrderMerged = useMemo(
-    () => ({ ...(settings?.providerOrder || {}), ...previewProviderOrder }),
-    [settings?.providerOrder, previewProviderOrder],
-  );
-  // 最终保存名单：先按供应商排序值分组，组内按模型排序值升序；与预览分组展示顺序一致。
   const previewModelsForSave = useMemo(
-    () => sortModelIdsByProviderAndSortValue(preview?.models || [], previewSortValueMap, previewProviderOrderMerged),
-    [preview?.models, previewSortValueMap, previewProviderOrderMerged],
+    () => sortModelIdsBySortValue(preview?.models || [], previewSortValueMap),
+    [preview?.models, previewSortValueMap],
   );
 
   // 运行任务状态。
@@ -1295,7 +1277,6 @@ export default function ModelToolsClient() {
         ...previewRequest,
         selectedModels: previewModelsForSave,
         sortValues: previewSortValueMap,
-        providerOrder: previewProviderOrderMerged,
         name: preview.name?.trim() || undefined,
       }),
     })
@@ -1331,7 +1312,6 @@ export default function ModelToolsClient() {
         ...previewRequest,
         selectedModels: previewModelsForSave,
         sortValues: previewSortValueMap,
-        providerOrder: previewProviderOrderMerged,
         name: target.name,
       }),
     })

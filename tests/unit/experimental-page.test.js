@@ -210,7 +210,7 @@ describe("settings reorganisation", () => {
     // ROWS, so it must NOT drag the summary onto a row-based number — that would
     // make the count mean something else for no reason.
     expect(src).toMatch(
-      /const viewFilterActive = renderConnections\.length !== sortedConnections\.length;/,
+      /const viewFilterActive = (!clientPaginationActive && )?renderConnections\.length !== sortedConnections\.length;/,
     );
     expect(src).not.toMatch(/const viewFilterActive =[\s\S]{0,200}hideDepleted/);
     // The count alone carries the correction. A banner explaining "this number
@@ -357,17 +357,17 @@ describe("experimental page layout", () => {
     // Security keeps its own card (exposure read-out); the component is
     // mounted, not inlined into the client file.
     expect(src).toContain("<SecurityCard settings={settings} patch={patch} />");
-    // The compensation claim is an activity reward, not a daily sign-in: its
-    // switch lives exclusively in Standalone switches, while the merged card
-    // shows it read-only when enabled or populated.
+    // Campaign rewards are activity rewards, not daily sign-ins: both the
+    // switch and its live status/details live exclusively in Standalone switches.
     expect(src).toContain("codeBuddyCompensation:");
-    expect(cardSrc).toContain('translate("Controlled in Standalone switches below")');
+    expect(src).toContain("function StandaloneCampaignPanel(");
+    expect(cardSrc).not.toContain('id: "standalone"');
   });
 
   it("subdivides the check-ins by how the points arrive", () => {
-    // Two daily slices: the account signs in itself, vs the provider simply
-    // grants the points (Meoo's daily-login gift, Qoder's campaign credits,
-    // the Raccoon's daily claim).
+    // Two daily slices: the account signs in / claims actively (incl. Qoder,
+    // Xiaohuanxiong, Loomy 2.0), vs the provider grants the points on login
+    // with no claim endpoint (Meoo).
     expect(cardSrc).toContain('translate("Daily sign-in")');
     expect(cardSrc).toContain('translate("Granted daily, nothing to press")');
     expect(cardSrc).toContain('visibleItems.filter((i) => i.slice === "sign-in")');
@@ -384,11 +384,14 @@ describe("experimental page layout", () => {
       "lobsteraiCheckin",
       "codeBuddyCheckin",
       "codeBuddyIntlCheckin",
+      "qoderCheckin",
+      "xiaohuanxiongCheckin",
+      "loomyCheckin",
     ]) {
       expect(signInMatches, key).toContain(key);
       expect(grantedMatches, key).not.toContain(key);
     }
-    for (const key of ["meooCheckin", "qoderCheckin", "xiaohuanxiongCheckin"]) {
+    for (const key of ["meooCheckin"]) {
       expect(grantedMatches, key).toContain(key);
       expect(signInMatches, key).not.toContain(key);
     }
@@ -427,8 +430,9 @@ describe("experimental page layout", () => {
     // viewport breakpoint would show three cramped columns while the cards
     // themselves are still narrow.
     expect(cardSrc).toContain("@container");
-    expect(cardSrc).toContain("@min-[640px]:grid-cols-2");
-    expect(cardSrc).toContain("@min-[1020px]:grid-cols-3");
+    expect(cardSrc).toContain("@min-[500px]:grid-cols-2");
+    expect(cardSrc).toContain("@min-[740px]:grid-cols-3");
+    expect(cardSrc).toContain("@min-[960px]:grid-cols-4");
     // The old viewport breakpoint must not come back on the grid.
     expect(cardSrc).not.toContain("sm:grid-cols-2");
   });

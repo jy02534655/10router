@@ -228,7 +228,7 @@ open-sse/services/combo.js  handleComboChat()
 
 ### 4.3 迁移 012 的作用
 
-`src/lib/db/migrations/012-optimizer-analysis-records.js:1-46`：
+`src/lib/db/migrations/013-optimizer-analysis-records.js:1-46`：
 
 - 只做 **additive 建表**：新建 `optimizerAnalysisRecords`，不改任何既有表（`:1-2`、`:9-45`）；
 - 目的：把「每一条日志/每一个签名为什么被分析、结果是什么、为什么没分析、用了多少 token」落成可查询记录，而不是只留在日志文本里；
@@ -242,11 +242,11 @@ open-sse/services/combo.js  handleComboChat()
 
 周边迁移（说明 012 的位置，不是本文重点）：
 
-- `010-optimizer.js` 建 `optimizerActions/Runs/Assessments`；
-- `011-optimizer-rules.js` 给 `optimizerActions` 补规则列并收敛旧状态；
+- `011-optimizer.js` 建 `optimizerActions/Runs/Assessments`；
+- `012-optimizer-rules.js` 给 `optimizerActions` 补规则列并收敛旧状态；
 - `012` 建分析记录表；
-- `013-optimizer-rule-restore-baseline.js:9-26` 补 `baselineWeight/baselineStatus/restoredAt/restoredWeight` 四列；
-- `014-drop-optimizer-rule-candidates.js:9-11` 删除旧候选表（旧版未投产，直接 DROP）。
+- `014-optimizer-rule-restore-baseline.js:9-26` 补 `baselineWeight/baselineStatus/restoredAt/restoredWeight` 四列；
+- `015-drop-optimizer-rule-candidates.js:9-11` 删除旧候选表（旧版未投产，直接 DROP）。
 
 ### 4.4 槽位唯一性怎么保证
 
@@ -960,11 +960,11 @@ export function startOptimizerScheduler() {
 | `src/lib/db/schema.js` | 声明式表结构与索引（含槽位唯一索引） |
 | `src/lib/db/repos/settingsRepo.js` | `DEFAULT_AUTO_OPTIMIZER` / `normalizeAutoOptimizer` |
 | `src/lib/db/repos/unknownSignaturesRepo.js` | 未知签名队列 upsert |
-| `src/lib/db/migrations/010-optimizer.js` | 建 `optimizerActions` 等基础表 |
-| `src/lib/db/migrations/011-optimizer-rules.js` | 补规则列、收敛旧状态 |
-| `src/lib/db/migrations/012-optimizer-analysis-records.js` | **建分析记录表与 5 个索引** |
-| `src/lib/db/migrations/013-optimizer-rule-restore-baseline.js` | 补基线/恢复审计四列 |
-| `src/lib/db/migrations/014-drop-optimizer-rule-candidates.js` | 删除旧候选表 |
+| `src/lib/db/migrations/011-optimizer.js` | 建 `optimizerActions` 等基础表 |
+| `src/lib/db/migrations/012-optimizer-rules.js` | 补规则列、收敛旧状态 |
+| `src/lib/db/migrations/013-optimizer-analysis-records.js` | **建分析记录表与 5 个索引** |
+| `src/lib/db/migrations/014-optimizer-rule-restore-baseline.js` | 补基线/恢复审计四列 |
+| `src/lib/db/migrations/015-drop-optimizer-rule-candidates.js` | 删除旧候选表 |
 | `src/app/api/optimizer/rules/jobs/route.js` | 手动历史分析唯一入口（POST/GET） |
 | `src/app/api/optimizer/analysis-records/route.js` | 分析记录查询 API |
 | `src/app/(dashboard)/dashboard/optimizer/rules/RuleEngineClient.js` | 规则页：job 轮询、记录过滤（含 `jobId`） |

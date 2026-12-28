@@ -1491,7 +1491,12 @@ export async function handleComboChat({ body, models, handleSingleModel, log, co
       const capabilityMismatch = isCapabilityMismatchError(result.status, errorText);
       const { shouldFallback, cooldownMs, switchMember } = capabilityMismatch
         ? { shouldFallback: false, cooldownMs: 0, switchMember: true }
-        : checkFallbackError(result.status, errorText, 0, resolveProviderAlias(providerPrefix(modelStr)));
+        : checkFallbackError(
+          result.status,
+          errorText,
+          0,
+          resolveProviderAlias(providerPrefix(modelStr)),
+        );
 
       // shouldFallback:false is the ACCOUNT layer's verdict (no cooldown, don't
       // walk accounts). switchMember carves out volume/context overflow (issue

@@ -28,11 +28,11 @@ beforeEach(() => {
 });
 
 describe("prepareCapabilityFallbacks — 能力兜底池过滤与排序", () => {
-  it("剔除已冷却、无凭据与已移除供应商，保留健康连接与 noAuth 模型", async () => {
-    // 复现 p5jn5w 场景：cbcn 已被渠道风控冷却，quwork/teleagent 无可用凭据。
+  it("剔除已冷却与无凭据供应商，保留健康连接与 noAuth 模型", async () => {
+    // 复现 p5jn5w 场景：cbcn 已被渠道风控冷却，quwork 无可用凭据。
     recordRuleCooldown("cbcn/vision", { cooldownMs: 600000, category: "channel_risk", scope: "provider", source: "rule_engine", now: NOW });
     const result = await prepareCapabilityFallbacks(
-      ["cbcn/vision", "q/vision", "quwork/vision", "teleagent/vision", "mimo-free/vision"],
+      ["cbcn/vision", "q/vision", "quwork/vision", "mimo-free/vision"],
       {
         settings: settings(),
         nowMs: NOW + 1000,

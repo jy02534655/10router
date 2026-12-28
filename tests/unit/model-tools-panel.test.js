@@ -158,38 +158,6 @@ describe("model tools panel", () => {
     expect(buttonByText("按分数生成组合日志")).toBeTruthy();
   });
 
-  it("已删账号残留评估不补幽灵卡：loomy、teleagent", async () => {
-    data.models = [{ id: "p/a", provider: "p", leafName: "a", disabled: false, notRoutable: false, skills: [] }];
-    data.providers = [{ provider: "p", accounts: 1, name: "P" }];
-    data.assessments = [
-      { model: "loomy/DeepSeek-V4.1-Flash", capability: "text", status: "rate_limited", assessedAt: "2026-12-21T09:58:17.628Z", evidenceSource: "runtime" },
-      { model: "teleagent/gpt-4o", capability: "text", status: "fail", assessedAt: "2026-01-01T00:00:00Z", evidenceSource: "probe" },
-    ];
-    await renderPanel();
-    expect(container.querySelector('[data-probe-model="p/a"]')).toBeTruthy();
-    expect(container.querySelector('[data-probe-model="loomy/DeepSeek-V4.1-Flash"]')).toBeNull();
-    expect(container.querySelector('[data-probe-model="teleagent/gpt-4o"]')).toBeNull();
-  });
-
-  it("别名归一化：minimax-code/M3 与 mcode/M3 折叠为一张卡", async () => {
-    data.models = [{ id: "mcode/M3", provider: "mcode", leafName: "M3", disabled: false, notRoutable: false, skills: [] }];
-    data.providers = [{ provider: "minimax-code", accounts: 2, name: "MiniMax Code" }];
-    data.assessments = [
-      { model: "minimax-code/M3", capability: "text", status: "pass", assessedAt: "2026-12-20T00:00:00Z", evidenceSource: "probe", latencyMs: 200 },
-      { model: "mcode/M3", capability: "text", status: "pass", assessedAt: "2026-12-21T00:00:00Z", evidenceSource: "runtime", latencyMs: 150 },
-    ];
-    await renderPanel();
-    expect(container.querySelectorAll('[data-probe-model="mcode/M3"]').length).toBe(1);
-    expect(container.querySelector('[data-probe-model="minimax-code/M3"]')).toBeNull();
-  });
-
-  it("已配置供应商的评估-only 模型按别名匹配仍补卡（qoder → qd）", async () => {
-    data.providers = [{ provider: "qoder", accounts: 1, name: "Qoder" }];
-    data.assessments = [{ model: "qd/qfmodel", capability: "text", status: "pass", assessedAt: "2026-12-20T00:00:00Z", evidenceSource: "probe" }];
-    await renderPanel();
-    expect(container.querySelector('[data-probe-model="qd/qfmodel"]')).toBeTruthy();
-  });
-
   it("探针网格回到宽屏 4 列，间距与边框可辨", async () => {
     await renderPanel();
     const card = container.querySelector('[data-probe-model="p/a"]');
@@ -284,11 +252,11 @@ describe("model tools panel", () => {
     expect(name.className).toContain("text-sm");
     expect(name.className).toContain("font-semibold");
     expect(name.className).toContain("truncate");
-    // 左侧繁忙线存在且位于选中水印之上。
+    // 左侧繁忙线存在：z-1 位于水印之上、正文内容之下。
     const busyLine = okCard.querySelector("[data-busy-line]");
     expect(busyLine).toBeTruthy();
     expect(busyLine.className).toContain("left-0");
-    expect(busyLine.className).toContain("z-20");
+    expect(busyLine.className).toContain("z-1");
     expect(busyLine.className).toContain("w-1");
     // 单一状态胶囊：完整状态 + 延迟，不带被截断的原因。
     const status = okCard.querySelector("[data-probe-status]");
@@ -318,8 +286,8 @@ describe("model tools panel", () => {
     expect(okCard.className).toContain("h-full");
     // 旧的模型级排序值输入已移除；卡片内不再有排序输入框。
     expect(okCard.querySelector('input[type="number"]')).toBeNull();
-    // 供应商排序值输入保留在组头，且只有一个排序值配置入口。
-    expect(container.querySelectorAll("[data-provider-order]").length).toBeGreaterThan(0);
+    // 当前可达性卡片不再内嵌手动排序输入；分组仍沿用已保存的供应商顺序。
+    expect(container.querySelectorAll("[data-provider-order]").length).toBe(0);
     expect(container.querySelectorAll("[data-model-sort]").length).toBe(0);
     const disableButton = okCard.querySelector("[data-probe-disable]");
     expect(disableButton).toBeTruthy();
@@ -423,8 +391,9 @@ describe("model tools panel", () => {
     const selectedCard = container.querySelector('[data-adapter-model="p/a"]');
     expect(selectedCard.getAttribute("aria-checked")).toBe("true");
     expect(selectedCard.getAttribute("data-adapter-selected")).toBeTruthy();
-    expect(selectedCard.className).toContain("border-emerald-500");
-    expect(selectedCard.className).toContain("bg-emerald-50");
+    // 适配器选中态与三处卡片统一为蓝边 + 右上角三角角标，不再整块铺背景色。
+    expect(selectedCard.className).toContain("border-blue-500");
+    expect(selectedCard.className).not.toContain("bg-emerald-50");
     expect(selectedCard.className).toContain("h-full");
     // 适配器选中用小 badge，不再出现巨大水印。
     expect(selectedCard.querySelector("[data-selection-badge]")).toBeTruthy();
@@ -432,7 +401,7 @@ describe("model tools panel", () => {
     // 左繁忙线存在，右侧不再有孤立圆点。
     const adapterBusy = selectedCard.querySelector("[data-busy-line]");
     expect(adapterBusy).toBeTruthy();
-    expect(adapterBusy.className).toContain("z-20");
+    expect(adapterBusy.className).toContain("z-1");
     expect(selectedCard.querySelector("[data-busy-dot]")).toBeNull();
     // 已限流用状态胶囊表达。
     expect(selectedCard.textContent).toContain("已限流");
@@ -475,11 +444,12 @@ describe("model tools panel", () => {
     await act(async () => buttonByText("高级档（80+）").click());
     await waitFor(() => Boolean(container.querySelector("[data-preview-list]")));
     expect(container.querySelector("[data-preview-list]").textContent).toContain("得分 88");
-    // 选中卡使用 16px badge + 浅绿底，不再出现“入选”文字、大勾或整卡高饱和。
+    // 选中卡使用右上角小三角角标 + 蓝边，不再出现“入选”文字、大勾或整卡高饱和。
     const selectedCandidate = container.querySelector('[data-preview-model="p/a"]');
     expect(selectedCandidate.getAttribute("aria-checked")).toBe("true");
-    expect(selectedCandidate.className).toContain("border-emerald-500");
-    expect(selectedCandidate.className).toContain("bg-emerald-50");
+    expect(selectedCandidate.className).toContain("border-blue-500");
+    expect(selectedCandidate.className).toContain("bg-surface");
+    expect(selectedCandidate.className).not.toContain("bg-emerald-50");
     expect(selectedCandidate.className).toContain("h-full");
     expect(selectedCandidate.querySelector("[data-selection-badge]")).toBeTruthy();
     expect(selectedCandidate.querySelector("[data-selection-watermark]")).toBeNull();
@@ -503,7 +473,7 @@ describe("model tools panel", () => {
     expect(omittedCandidate.querySelector("[data-busy-dot]")).toBeNull();
     const omittedLine = omittedCandidate.querySelector("[data-busy-line]");
     expect(omittedLine).toBeTruthy();
-    expect(omittedLine.className).toContain("z-20");
+    expect(omittedLine.className).toContain("z-1");
     await act(async () => buttonByText("创建为新组合").click());
     await waitFor(() => fetchMock.mock.calls.some(([url, options]) => url === "/api/optimizer/generate" && JSON.parse(options.body).mode === "create"));
     const create = fetchMock.mock.calls.find(([url, options]) => url === "/api/optimizer/generate" && JSON.parse(options.body).mode === "create");

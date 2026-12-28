@@ -13,7 +13,7 @@ import {
 import { getSettings, getChannelBlock, setChannelBlock, clearChannelBlock } from "@/lib/localDb";
 import { buildChannelBlock, channelBlockRemainingMs, formatRetryAfter, withChannelScopeHint, withRateLimitHint, withInsufficientBalanceHint, isInsufficientBalanceText, withZeroQuotaHint } from "open-sse/services/accountFallback.js";
 import { CHANNEL_BLOCK_MS } from "open-sse/config/errorConfig.js";
-import { getModelInfo, getComboModels, resolvePublicModelId } from "../services/model.js";
+import { getModelInfo, getComboModels } from "../services/model.js";
 import { isOversizedForCbcn, describeCbcnOversize } from "open-sse/executors/codebuddy-cn.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { runWithAbortSignal } from "open-sse/utils/streamHandler.js";
@@ -60,6 +60,14 @@ import { getClientIp } from "@/lib/auth/loginLimiter.js";
 import { createRoutingIdentity, routingCaller } from "open-sse/services/sessionAffinity.js";
 import { onSessionResponse, observeSessionResponse } from "open-sse/services/sessionResponse.js";
 
+// 全局禁用模型（供应商级 disabledModels）过滤：combo 原成员由 getComboModels 过滤，
+// 但容量适配器池与能力兜底池不经过它，不禁用的话禁用的模型会从适配器/兜底池回流。
+function withoutGloballyDisabled(models, globalDisabledByProvider) {
+  const list = Array.isArray(models) ? models : [];
+  if (!globalDisabledByProvider) return list;
+  return list.filter((model) => !isModelGloballyDisabled(model, globalDisabledByProvider));
+}
+
 // 硬能力集合：请求带图/PDF/音频/视频时，不具备对应能力的模型不能作为候选，
 // 否则会先撞上游 404（No endpoints found that support image input）再降级。
 const HARD_CAPABILITIES = new Set(["vision", "pdf", "audioInput", "videoInput"]);
@@ -80,14 +88,6 @@ function requestBodyBytes(body) {
   }
   bodyBytesCache.set(body, bytes);
   return bytes;
-}
-
-// 全局禁用模型（供应商级 disabledModels）过滤：combo 原成员由 getComboModels 过滤，
-// 但容量适配器池与能力兜底池不经过它，不禁用的话禁用的模型会从适配器/兜底池回流。
-function withoutGloballyDisabled(models, globalDisabledByProvider) {
-  const list = Array.isArray(models) ? models : [];
-  if (!globalDisabledByProvider) return list;
-  return list.filter((model) => !isModelGloballyDisabled(model, globalDisabledByProvider));
 }
 
 // 按硬能力过滤候选；全部候选都不具备时 fail-open 保留原列表，避免把请求变成“无可用模型”。
@@ -394,8 +394,6 @@ async function handleChatRequest(request, clientRawRequestInput = null) {
     // 全部候选都不具备时 fail-open 保留原列表。
     const rawOptimizedModels = pruneIncapableModels(optimized.models, requiredCapabilities);
     const optimizedPrimary = pruneIncapableModels(optimized.primary, requiredCapabilities);
-    // DEBUG: 确认走到 provider rotation 逻辑（console.error 必定打到 stderr）
-    console.error(`[DEBUG-ROTATION] modelStr=${modelStr} rawCount=${rawOptimizedModels.length} comboStrategy=${comboStrategy}`);
     // 供应商维度轮换：在所有路由分支之前统一重排，让 router/round-robin/fusion 都能受益。
     // 每次请求推进一个供应商整体置顶，内部模型保持 L2 原始排序。
     // 只调一次，避免重复推进 ringIndex。
@@ -780,8 +778,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   // 组合递归链上已进入过的组合名：防止 A→B→A 这类自引用组合无限递归。
   const visitedCombos = comboVisited instanceof Set ? new Set(comboVisited) : new Set();
 
-  // If provider is null, this might be a combo name - route through the SAME
-  // unified dispatcher (fixes nested router drop & adds cycle/depth protection).
+  // If provider is null, this might be a combo name - check and handle
   if (!modelInfo.provider) {
     const comboModels = await getComboModels(modelStr);
     if (comboModels) {
@@ -922,8 +919,6 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   }
 
   const { provider, model } = modelInfo;
-  // 运行时可达性按公开前缀记录；路由、账号、冷却继续使用内部节点 ID。
-  const publicModelId = await resolvePublicModelId(provider, model);
 
   // Routing shown in the unified "▶" line (client model → provider/model)
 
@@ -1209,7 +1204,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         // 首字节超时视为实际使用中的不可达（timeout），写入可达性评估。
         try {
           // 异步落库不阻塞当前错误响应。
-          recordRuntimeFailure({ model: publicModelId, status: 408, errorText: "first_byte_timeout", latencyMs: Date.now() - attemptStartedAt });
+          recordRuntimeFailure({ model: firstByteModelId, status: 408, errorText: "first_byte_timeout", latencyMs: Date.now() - attemptStartedAt });
         } catch {
           // 记录失败忽略。
         }
@@ -1234,7 +1229,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       // 实际请求成功：若最近可达性结论不是 pass，则写入 pass 主动恢复。
       try {
         // 异步记录，不阻塞响应返回。带上真实端到端延迟供短窗劣化信号采集。
-        recordRuntimeSuccess({ model: publicModelId, latencyMs: Date.now() - attemptStartedAt });
+        recordRuntimeSuccess({ model: `${provider}/${model}`, latencyMs: Date.now() - attemptStartedAt });
       } catch {
         // 记录失败忽略。
       }
@@ -1257,7 +1252,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     try {
       // 使用完整模型 ID 记录，供可达性探针与组合生成读取。
       recordRuntimeFailure({
-        model: publicModelId,
+        model: `${provider}/${model}`,
         status: result.status,
         errorText: result.error,
         transport: result.transport === true,

@@ -173,6 +173,7 @@
     "loomy": "loomy",
     "lx": "lingxi",
     "marscode": "trae",
+    "martllm": "martllm",
     "mcode": "minimax-code",
     "meoo": "meoo",
     "mercury": "inception",
@@ -300,6 +301,7 @@
     "trae": "trae",
     "trae-cn": "trae-cn",
     "trae-free": "trae-free",
+    "trustedrouter": "trustedrouter",
     "uc": "uc-web",
     "uc-web": "uc-web",
     "v1m": "v1m",
@@ -329,8 +331,6 @@
     "xmtp": "xiaomi-tokenplan",
     "xquik": "xquik",
     "youcom": "youcom",
-    "zcode-cn": "zcode-cn",
-    "zcode-free": "zcode-free",
     "zd": "zed",
     "zed": "zed"
   },
@@ -414,6 +414,7 @@
     "longcat": "longcat",
     "longcat-intl": "longcat-intl",
     "loomy": "loomy",
+    "martllm": "martllm",
     "meoo": "meoo",
     "mimo-desktop": "mimo-desktop",
     "mimo-free": "mimo-free",
@@ -469,6 +470,7 @@
     "trae": "tr",
     "trae-cn": "trae-cn",
     "trae-free": "trae-free",
+    "trustedrouter": "trustedrouter",
     "uc-web": "uc",
     "venice": "venice",
     "vercel-ai-gateway": "vercel-ai-gateway",
@@ -480,8 +482,6 @@
     "xiaohuanxiong": "xhx",
     "xiaomi-mimo": "xiaomi-mimo",
     "xiaomi-tokenplan": "xiaomi-tokenplan",
-    "zcode-cn": "zcode-cn",
-    "zcode-free": "zcode-free",
     "zed": "zd"
   },
   "modelKeys": [
@@ -560,6 +560,7 @@
     "hyperbolic",
     "if",
     "inception",
+    "jina",
     "junie",
     "kc",
     "kgw",
@@ -573,6 +574,7 @@
     "longcat",
     "longcat-intl",
     "loomy",
+    "martllm",
     "mcode",
     "meoo",
     "mimo-desktop",
@@ -640,6 +642,7 @@
     "tr",
     "trae-cn",
     "trae-free",
+    "trustedrouter",
     "uc",
     "v1m",
     "venice",
@@ -654,8 +657,6 @@
     "xiaomi-mimo",
     "xiaomi-mimo-tts-models",
     "xiaomi-tokenplan",
-    "zcode-cn",
-    "zcode-free",
     "zd"
   ]
 }

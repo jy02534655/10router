@@ -82,7 +82,8 @@ describe("migration 006: mimo-desktop session rows flip untested → active", ()
     const { MIGRATIONS } = await import("@/lib/db/migrations/index.js");
     const m006 = MIGRATIONS.find((m) => m.version === 6);
     expect(m006?.name).toBe("mimo-desktop-session-active");
-    // 010（自动优化三表）之后的最新水位；018（移除 teleai 残留数据）已存在
-    expect(MIGRATIONS.at(-1).version).toBe(18);
+    // 016（分析记录尝试明细）是当前最新水位（011–016 为优化器迁移链）
+    expect(MIGRATIONS.at(-1).version).toBe(16);
+    expect(MIGRATIONS.at(-1).name).toBe("optimizer-analysis-attempts");
   });
 });

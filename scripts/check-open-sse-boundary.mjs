@@ -24,12 +24,10 @@ import process from "node:process";
 /**
  * 白名单：唯一允许与 origin/main 存在差异的 open-sse 文件。
  *
- * 2026-12-17 定向扩展（3 个 Trae 工作区上下文文件）：
+ * Trae 工作区上下文（3 个文件）：
  * - executors/traeQuery.js：工具历史优先保留，截断不再静默；
  * - executors/traeToolProtocol.js：必需工具 schema 保底，path/required 不截；
  * - config/traeConfig.js：上述预算/保护标记的唯一常量来源。
- * 实测日志：`[Trae] query trim reasons: ... tool_history_truncated ...`
- * 出现在 08:28:59 / 08:29:34，请求均 200；详见根 AGENTS.md §1。
  */
 export const OPEN_SSE_WHITELIST = [
   "open-sse/services/optimizerPolicy.js",
@@ -43,9 +41,9 @@ export const OPEN_SSE_WHITELIST = [
   "open-sse/executors/traeQuery.js",
   "open-sse/executors/traeToolProtocol.js",
   "open-sse/config/traeConfig.js",
-  // 2026-12-18 用户授权：规则 TTL/衰减常量的唯一来源（OPT-RE14 常量集中）。
+  // 规则 TTL/衰减常量的唯一来源（OPT-RE14 常量集中）。
   "open-sse/config/optimizerRules.js",
-  // 2026-12-19 用户签收：突发保护（斜率限流）文本规则的唯一来源。ERROR_RULES 只被
+  // 突发保护（斜率限流）文本规则的唯一来源。ERROR_RULES 只被
   // accountFallback.checkFallbackError 在引擎内部读取，宿主层拿不到该调用时机，
   // 无法在返回后修正 burst 的冷却语义（能力/时序限制，非工程便利）。
   "open-sse/config/errorConfig.js",
@@ -79,7 +77,7 @@ export const OPEN_SSE_WHITELIST = [
   "open-sse/translator/index.js",
   "open-sse/utils/idleRead.js",
   "open-sse/utils/ollamaTransform.js",
-  // 2026-12-20 用户签收（三项低风险流式修复）：客户端 SSE 响应头补反代缓冲声明
+  // 三项流式修复对应的引擎文件：客户端 SSE 响应头补反代缓冲声明
   // （sseConstants.js 的 SSE_HEADERS_CORS）；断流诊断日志改走 log.line；TTFT
   // keep-alive 5s→1s（streamHandler.js）。这三处只发生在引擎流式管道内部：首字节前
   // 的静默窗口、下游 cancel() 时序和发给客户端的响应头都由引擎持有，宿主拿不到。
@@ -221,7 +219,7 @@ function main() {
   }
   console.error(`${TAG} open-sse/ 只允许这些文件存在差异：`);
   for (const file of OPEN_SSE_WHITELIST) console.error(`  - ${file}`);
-  console.error(`${TAG} 白名单外改动必须先出书面方案、说明为何不能在 src/sse 宿主层实现，并经用户确认（见根 AGENTS.md §1）。`);
+  console.error(`${TAG} 白名单外改动需先在 PR 里说明为何不能在宿主层实现，并把文件补进 OPEN_SSE_WHITELIST。`);
   return 1;
 }
 

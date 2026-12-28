@@ -2322,7 +2322,7 @@ export default function ProviderDetailPage() {
               )}
               <InviteCodeChip code={providerInfo.notice?.inviteCode} />
             </div>
-            {/* noAuth 免授权供应商（opencode/mimo-free/zcode-free）永远没有连接行，
+            {/* noAuth 免授权供应商（opencode/mimo-free/minimax-free/trae-free）永远没有连接行，
                 「0 connections」是噪音——直接不渲染 */}
             {!isFreeNoAuth && (
               <p className="text-text-muted">
@@ -2981,21 +2981,29 @@ export default function ProviderDetailPage() {
       {/* Models */}
       <Card>
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-semibold">
-              {"Available Models"}
-            </h2>
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg font-semibold">
+                {"Available Models"}
+              </h2>
+              {providerThinkingLevels && (
+                <select
+                  value={thinkingMode}
+                  onChange={(e) => handleThinkingModeChange(e.target.value)}
+                  title="Appends (level) suffix to copied model names"
+                  className="rounded-md border border-border bg-surface px-2 py-1 text-xs focus:border-primary focus:outline-none"
+                >
+                  {providerThinkingLevels.map((opt) => (
+                    <option key={opt} value={opt}>{`Thinking: ${opt.charAt(0).toUpperCase() + opt.slice(1)}`}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {/* The picker is a default: a request that states its own level wins (#231). */}
             {providerThinkingLevels && (
-              <select
-                value={thinkingMode}
-                onChange={(e) => handleThinkingModeChange(e.target.value)}
-                title="Appends (level) suffix to copied model names"
-                className="rounded-md border border-border bg-surface px-2 py-1 text-xs focus:border-primary focus:outline-none"
-              >
-                {providerThinkingLevels.map((opt) => (
-                  <option key={opt} value={opt}>{`Thinking: ${opt.charAt(0).toUpperCase() + opt.slice(1)}`}</option>
-                ))}
-              </select>
+              <p className="text-xs text-text-muted">
+                {"Default thinking level for requests that do not set one. To force a level, copy the model name with its (level) suffix."}
+              </p>
             )}
           </div>
           {!isCompatible && (() => {

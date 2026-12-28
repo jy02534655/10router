@@ -2,8 +2,8 @@ import { getProviderConnections, validateApiKey, updateProviderConnection, getSe
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
 import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getModelLockUntil, channelBlockRemainingMs, isNeedsReauthCooling, NEEDS_REAUTH_STATUS, MODEL_LOCK_ALL, MODEL_LOCK_PREFIX, extractQuotaResetMs, RISK_CONTROL_NEXT_PROBE_FIELD, RISK_CONTROL_FLAGGED_AT_FIELD, RISK_CONTROL_LAST_PROBE_AT_FIELD, RISK_CONTROL_LAST_PROBE_ERROR_FIELD, RISK_CONTROL_CLEAR_FIELDS } from "open-sse/services/accountFallback.js";
 import { MAX_RATE_LIMIT_COOLDOWN_MS, MAX_QUOTA_COOLDOWN_MS, BURST_COOLDOWN_MS, RISK_CONTROL_PROBE_GRACE_MS } from "open-sse/config/errorConfig.js";
-import { computeCooldownMs, getDefaultCooldownConfig, scopeKindForCategory } from "open-sse/services/errorRouter.js";
 import { findResetClock } from "open-sse/utils/quotaResetTime.js";
+import { computeCooldownMs, getDefaultCooldownConfig, scopeKindForCategory } from "open-sse/services/errorRouter.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getUsageForProvider } from "open-sse/services/usage.js";
 import { extractEarliestPackageExpiry, extractDisplayPackageExpiry } from "open-sse/services/usage/expiryExtractor.js";
@@ -368,9 +368,9 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
     const providerId = resolveProviderId(provider);
 
     // Inject a virtual connection for no-auth free providers (with optional proxy pool from settings)
-    // CreditDaddy 网关线（zcode-free / minimax-free / trae-free）在本机回环免密，局域网由 IP 白名单保护、
+    // CreditDaddy 网关线（minimax-free / trae-free）在本机回环免密，局域网由 IP 白名单保护、
     // 不校验 key —— 无需建带 key 的连接。仍手动建了连接时优先走真实连接，无连接才落 noAuth 虚拟行
-    const isCreditDaddyLine = providerId === "zcode-free" || providerId === "minimax-free" || providerId === "trae-free";
+    const isCreditDaddyLine = providerId === "minimax-free" || providerId === "trae-free";
     const hasCdRealConnection = isCreditDaddyLine
       ? (await getProviderConnections({ provider: providerId, isActive: true })).length > 0
       : false;
@@ -382,16 +382,11 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
       const virtualPsd = {};
       if (isCreditDaddyLine) {
         try {
-          // 路径按线取：zcode = /gateway/zcode/v1/messages（留空默认；直连
-          // zcode-api 时填 /v1/messages，其端点路径与网关别名同形）；
-          // minimax = /gateway/minimax/v1/messages；
+          // 路径按线取：minimax = /gateway/minimax/v1/messages；
           // trae = /gateway/trae/v1/messages
-          let gwPath = (settings.zcodeGatewayPath || '').trim() || '/gateway/zcode/v1/messages';
-          if (providerId === 'minimax-free') {
-            gwPath = (settings.minimaxGatewayPath || '').trim() || '/gateway/minimax/v1/messages';
-          } else if (providerId === 'trae-free') {
-            gwPath = (settings.traeGatewayPath || '').trim() || '/gateway/trae/v1/messages';
-          }
+          let gwPath = providerId === 'trae-free'
+            ? (settings.traeGatewayPath || '').trim() || '/gateway/trae/v1/messages'
+            : (settings.minimaxGatewayPath || '').trim() || '/gateway/minimax/v1/messages';
           const u = new URL(`http://127.0.0.1:47860${gwPath.startsWith('/') ? '' : '/'}${gwPath}`);
           u.hostname = cdHost || '127.0.0.1';
           const port = Number((settings.zcodeGatewayPort || '').trim());
@@ -1132,7 +1127,9 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   // 账号级停用识别：统一升级为整账号锁并按上游恢复时间冷却（1 小时起，24 小时封顶）。
   const accountDisabledClass = autoClassifyError({ status, errorText });
   // 是否命中账号停用类错误。
-  const accountDisabled = accountDisabledClass?.category === "account_disabled";
+  // 引擎 errorConfig 已明确标记 riskControl 的错误（如小浣熊 200109）走专属的
+  // 账号级风控冷却 + 恢复探针语义，不能再被通用的「账号停用」分类覆盖成 1 小时。
+  const accountDisabled = !riskControl && accountDisabledClass?.category === "account_disabled";
   // 命中时覆盖按状态码算出的短冷却与模型级作用域。
   if (accountDisabled) {
     // 必须切换到下一个账号/成员。
@@ -1209,7 +1206,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   // Verification URLs (e.g. Google VALIDATION_REQUIRED) can easily exceed 600 characters.
   const reason = typeof errorText === "string" ? errorText.slice(0, 1000) : "Provider error";
   // 账号停用属于整账号状态，写账号级锁而不是仅锁触发模型。
-  const lockModel = githubResetAtMs || accountDisabled || accountScope ? null : model;
+  const lockModel = githubResetAtMs || accountScope || accountDisabled ? null : model;
   const nowMs = Date.now();
   const riskUpdate = {};
   if (riskControl) {

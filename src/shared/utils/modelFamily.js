@@ -6,9 +6,27 @@
 // - Endpoint page active model family cards (`src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.js`)
 //
 // Vendor logo files live under `public/providers/feige-<icon>.png` (copied from
-// feige-fry-cards). Only families with an existing PNG asset carry an `icon`
-// value; others stay `null` so callers render a neutral fallback icon instead
-// of a broken image.
+// feige-fry-cards). Families without a feige asset (e.g. Drex) may declare an
+// explicit `iconSrc` to reuse an existing `public/providers/<provider>.png`.
+// Others stay `null` so callers render a neutral fallback icon instead of a
+// broken image.
+
+export const FAMILY_KIND_META = {
+  decision: {
+    label: "Decision",
+    fallbackIcon: "psychology",
+    badgeClass: "bg-primary/10 text-primary border border-primary/20",
+  },
+  rerank: {
+    label: "Rerank",
+    fallbackIcon: "sort",
+    badgeClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20",
+  },
+};
+
+export function getFamilyKindMeta(kind) {
+  return (kind && FAMILY_KIND_META[kind]) || null;
+}
 
 export const FAMILY_META = {
   glm: { label: "GLM", icon: "zhipu" },
@@ -30,6 +48,14 @@ export const FAMILY_META = {
   ling: { label: "Ling", icon: "ling" },
   upstage: { label: "Upstage", icon: "upstage" },
   longcat: { label: "LongCat", icon: "longcat" },
+  // System One decision-model families (drex.nace.ai / console.nace.ai, TypeSafe Jev, Codiv, v1m, THX-01).
+  drex: { label: "Drex", icon: "drex", iconSrc: "/providers/drex.png", kind: "decision" },
+  jev: { label: "Jev", icon: null, kind: "decision" },
+  codiv: { label: "Codiv", icon: "codiv", iconSrc: "/providers/codiv.png", kind: "decision" },
+  v1m: { label: "v1m", icon: "v1m", iconSrc: "/providers/v1m.png", kind: "decision" },
+  thx: { label: "THX", icon: "thx", iconSrc: "/providers/thx.png", kind: "decision" },
+  // Rerank / cross-encoder models (Cohere rerank-*, Jina jina-reranker-*, BAAI bge-reranker-*).
+  rerank: { label: "Rerank", icon: null, kind: "rerank" },
   codex: { label: "Codex", icon: "openai" },
   grok: { label: "Grok", icon: null },
   nemotron: { label: "Nemotron", icon: null },
@@ -54,6 +80,8 @@ const CODENAME_FAMILIES = [
   [/^jmodel(?:_.*)?$/, "step"],
   [/^(?:ultimate|performance)$/, "claude"],
   [/^qwq(?:-.*)?$/, "qwen"],
+  // Codiv System One model whose leading segment carries a trailing digit (jevk5-0.3).
+  [/^jevk5(?:[-_].*)?$/, "codiv"],
 ];
 
 // Routing prefixes prepended by aggregator/desktop gateways (AutoClaw, Z.ai,
@@ -76,6 +104,14 @@ const BRAND_FAMILIES = {
   zcode: "glm",
   anthropic: "claude",
   moonshot: "kimi",
+  reranker: "rerank",
+  // Codiv & v1m System One decision-model prefixes.
+  openjev: "codiv",
+  laya: "codiv",
+  verdict: "codiv",
+  clm: "codiv",
+  clef: "codiv",
+  rev: "v1m",
 };
 
 // Boundary-matched family table mirroring the feige-fry-cards vendor logos.
@@ -113,6 +149,21 @@ export const ACTIVE_MODEL_FAMILIES = [
   ["muse", "muse", "Muse"],
   ["ling", "ling", "Ling"],
   ["upstage", "upstage", "Upstage"],
+  // System One decision-model families (Drex / Codiv / v1m / THX reuse public/providers/*.png).
+  ["drex", "drex", "Drex"],
+  ["jev", null, "Jev"],
+  ["codiv", "codiv", "Codiv"],
+  ["openjev", "codiv", "Codiv"],
+  ["laya", "codiv", "Codiv"],
+  ["verdict", "codiv", "Codiv"],
+  ["clm", "codiv", "Codiv"],
+  ["clef", "codiv", "Codiv"],
+  ["v1m", "v1m", "v1m"],
+  ["rev", "v1m", "v1m"],
+  ["thx", "thx", "THX"],
+  // Rerank / cross-encoder models (rerank-*, *-reranker-*).
+  ["reranker", null, "Rerank"],
+  ["rerank", null, "Rerank"],
   ["nemotron", null, "Nemotron"],
   ["llama", null, "Llama"],
   ["mistral", null, "Mistral"],
@@ -204,6 +255,12 @@ export function formatFamilyLabel(family) {
   return FAMILY_META[family]?.label || String(family || "Other");
 }
 
+function resolveFamilyIconSrc(meta) {
+  if (!meta) return null;
+  if (meta.iconSrc) return meta.iconSrc;
+  return meta.icon ? `/providers/feige-${meta.icon}.png` : null;
+}
+
 /**
  * Full family metadata for rendering table group headers and cards.
  */
@@ -211,12 +268,14 @@ export function getModelFamilyInfo(model, display) {
   const key = modelFamilyName(model, display);
   const meta = FAMILY_META[key];
   const icon = meta?.icon || null;
-  return {
+  const info = {
     key,
     label: meta?.label || key,
     icon,
-    iconSrc: icon ? `/providers/feige-${icon}.png` : null,
+    iconSrc: resolveFamilyIconSrc(meta),
   };
+  if (meta?.kind) info.kind = meta.kind;
+  return info;
 }
 
 /**
@@ -228,5 +287,8 @@ export function activeModelFamily(raw, display) {
   const key = modelFamilyName(raw, display);
   const meta = FAMILY_META[key];
   if (!meta || key === "other") return { key: "other", icon: null, label: "Other" };
-  return { key, icon: meta.icon || null, label: meta.label };
+  const result = { key, icon: meta.icon || null, label: meta.label };
+  if (meta.iconSrc) result.iconSrc = meta.iconSrc;
+  if (meta.kind) result.kind = meta.kind;
+  return result;
 }

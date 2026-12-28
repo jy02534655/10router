@@ -3,10 +3,9 @@ import { buildModelsList } from "@/app/api/v1/models/route.js";
 import { generateComboPreview } from "@/lib/optimizer/comboGenerator.js";
 import { isModelDisabled, modelLeafName } from "@/lib/optimizer/modelIdentity.js";
 import { buildBusynessMap } from "@/lib/optimizer/modelBusyness.js";
-import { isRemovedProviderId, isRemovedProviderModel } from "@/lib/removedProviders.js";
 
 // 聚合已配置供应商账号与展示名，返回 providers 列表和自定义节点名映射。
-export function buildProviderAccounts({ connections, nodes, filterRemovedProviders = false }) {
+export function buildProviderAccounts({ connections, nodes }) {
   // 自定义节点展示名索引：同时覆盖节点 ID 与模型前缀。
   const nodeNames = new Map();
   // 遍历自定义兼容节点。
@@ -26,8 +25,6 @@ export function buildProviderAccounts({ connections, nodes, filterRemovedProvide
     const provider = typeof connection.provider === "string" ? connection.provider.trim().toLowerCase() : "";
     // 忽略空 provider。
     if (!provider) continue;
-    // 已移除供应商的残留连接不参与聚合。
-    if (filterRemovedProviders && isRemovedProviderId(provider)) continue;
     // 读取或初始化当前供应商聚合项。
     const current = providerAccountMap.get(provider) || { provider, accounts: 0, name: "" };
     // 累加账号数量。
@@ -50,7 +47,7 @@ export function buildProviderAccounts({ connections, nodes, filterRemovedProvide
 }
 
 // 构建面板模型清单：合并可路由目录与组合旧成员，附带技能标签与可选繁忙度。
-export async function buildDashboardModels({ combos, assessments, disabled, filterRemoved = false, includeBusyness = false }) {
+export async function buildDashboardModels({ combos, assessments, disabled, includeBusyness = false }) {
   // 读取当前可路由模型目录，跳过实时抓取避免阻塞响应。
   const catalog = await buildModelsList(["llm"], { skipDynamicFetch: true }).catch(() => []);
   // 只保留具体模型，避免把组合自身当成面板成员。
@@ -75,8 +72,6 @@ export async function buildDashboardModels({ combos, assessments, disabled, filt
   for (const combo of combos) {
     // 遍历组合成员。
     for (const id of combo.models || []) {
-      // 可按需跳过已移除供应商的残留成员。
-      if (filterRemoved && isRemovedProviderModel(id)) continue;
       // 目录中不存在时补一个不可路由占位项。
       if (!modelMap.has(id)) modelMap.set(id, { id, owned_by: id.split("/")[0], capabilities: null, notRoutable: true });
     }

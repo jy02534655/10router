@@ -13,7 +13,8 @@ let optimizeCandidates;
 let clearProviderRateLimit;
 let resetPrediction;
 
-const NOW = Date.parse("2026-12-20T08:00:00.000Z");
+// 使用当前时间而非固定日期，避免 hydrate 的保留期裁剪把测试样本当成过期数据。
+const NOW = Date.now();
 
 // 构造一条归一化观测。
 function observationOf(overrides = {}) {

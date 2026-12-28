@@ -280,7 +280,7 @@ fallback 决策由 `open-sse/services/accountFallback.js` 依据状态码与错�
 
 ### 引擎边界说明
 
-`open-sse/` 相对 `origin/main` 只允许白名单文件存在差异，权威名单见 `scripts/check-open-sse-boundary.mjs` 的 `OPEN_SSE_WHITELIST`（当前 41 个文件，含 `open-sse/AGENTS.md` 豁免），判定命令 `npm run check:open-sse`。详见 `open-sse/AGENTS.md` 与 `AGENTS.md`。
+`open-sse/` 相对上游只允许白名单文件存在差异，权威名单见 `scripts/check-open-sse-boundary.mjs` 的 `OPEN_SSE_WHITELIST`，判定命令 `npm run check:open-sse`。
 
 ## OAuth 引导与 Token 刷新生命周期
 

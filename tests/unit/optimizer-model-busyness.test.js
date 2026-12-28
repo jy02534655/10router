@@ -156,8 +156,9 @@ describe("按分数生成组合繁忙度惩罚", () => {
       busyness,
       extraMembers: "all",
     });
-    // 高繁忙模型排到稳定模型之后。
-    expect(preview.models[0]).toBe("p/mid");
+    // 排序按 sortValue 升序（小=靠前）：繁忙惩罚加在排序值上（BUSYNESS_TUNING 的“高档繁忙加 20”），
+    // 所以 p/high 90 + 20 = 110 排在 p/mid(80) 之后——惩罚才有“降权后置”的效果。
+    expect(preview.models).toEqual(["p/mid", "p/high"]);
     // 风险标签包含高繁忙标记。
     expect(preview.riskTags).toContain("high_busy:p/high");
     // 证据摘要暴露高繁忙模型列表。
@@ -165,6 +166,11 @@ describe("按分数生成组合繁忙度惩罚", () => {
     // 理由对象携带繁忙度信息。
     const reason = preview.reasons.find((item) => item.model === "p/high");
     expect(reason.busyLevel).toBe("high");
+    expect(reason.score).toBe(90);
+    expect(reason.sortValue).toBe(110);
+    const stableReason = preview.reasons.find((item) => item.model === "p/mid");
+    expect(stableReason.sortValue).toBe(80);
+    expect(reason.sortValue).toBeGreaterThan(stableReason.sortValue);
   });
 });
 

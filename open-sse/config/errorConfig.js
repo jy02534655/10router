@@ -23,7 +23,7 @@ export const DEFAULT_ERROR_MESSAGES = {
   402: "Payment required",
   403: "You exceeded your current quota",
   // 404 is deliberately NOT "Model not found": on the local CreditDaddy gateway
-  // lines (zcode-free / trae-free) a 404 means the endpoint path
+  // lines (minimax-free / trae-free) a 404 means the endpoint path
   // is wrong or the gateway does not serve it — the brand segment moved from
   // /gateway/v1/messages to /gateway/<brand>/v1/messages — and saying "model
   // not found" points the user at their model list instead of at the path they
@@ -82,6 +82,11 @@ export const XIAOHUANXIONG_RISK_COOLDOWN_MS = 30 * 60 * 1000;
 // Selection lock expires slightly after the probe is due so the background
 // probe (not a concurrent user request) owns recovery while the scheduler runs.
 export const RISK_CONTROL_PROBE_GRACE_MS = 5 * 60 * 1000;
+// 突发保护（斜率限流）冷却时长。上游（如火山引擎 RequestBurstTooFast /
+// System protection triggered）判定的是“请求增长斜率”，几秒到几十秒内流量
+// 平缓即恢复，与额度耗尽不同。用 8s 短冷却让渠道级暂停后能快速重探，
+// 而不是走 429 的指数退避把已恢复的渠道长时间锁死。
+export const BURST_COOLDOWN_MS = 8 * 1000;
 
 // Channel-level (provider-wide) block durations (ms).
 // Some upstreams reject a *request shape* or an *egress fingerprint* rather than
@@ -279,6 +284,21 @@ export const ERROR_RULES = [
   // （24h 封顶），与 Google quotaResetDelay 同档。必须排在下面的通用 rate limit
   // 规则之前。
   { text: "usage exceeds frequency limit", backoff: true },
+  // 上游突发保护（斜率限流）：RequestBurstTooFast / System protection triggered /
+  // limit_burst_rate。描述的是“请求增长太快”，不是额度耗尽也不是账号问题；
+  // 必须排在下方 `{ text: "rate limit", backoff: true }` 之前，否则会走指数退避
+  // 把几秒即恢复的渠道长时间剔除。text 为小写子串匹配。
+  //
+  // 评审 P1-1：这里**不再**标 channelScope。burst 曾同时写两本账——本规则的
+  // 8s 供应商冷却 + channelScope 触发的 channelBlock（首犯 60s、5 分钟内复发
+  // 10min），同一次失败在面板/日志里给出两个互相矛盾的剩余时间；流内 200 burst
+  // 走 errorRouter 只写前者，两者行为也不一致。现在 burst 统一只走供应商短冷却
+  // 账本（8s 起、Retry-After 封顶 15s，见 errorRouter 的 burst_rate_limit），
+  // channelScope 只保留给真正的形状/指纹类渠道错误（5 条）。
+  { text: "requestbursttoofast",      cooldownMs: BURST_COOLDOWN_MS },
+  { text: "system protection triggered", cooldownMs: BURST_COOLDOWN_MS },
+  { text: "limit_burst_rate",         cooldownMs: BURST_COOLDOWN_MS },
+  { text: "请求量激增",               cooldownMs: BURST_COOLDOWN_MS },
   { text: "rate limit",               backoff: true },
   { text: "too many requests",        backoff: true },
   { text: "quota exceeded",           backoff: true },
@@ -290,19 +310,6 @@ export const ERROR_RULES = [
   // 与 real-name 同族：反复重试只会反复撞墙，冷却反而掩盖真实原因（upstream
   // 原文自带 "Free Tier" + limit: 0 细节行，透传即可自行定位）。
   { text: "limit: 0",                 cooldownMs: 0 },
-
-  // ZCode 国内线（zcode.z.ai plan 线，2026-11-29 实测错误形状，全部以 HTTP 400/405
-  // + {"code":N,"msg":...} 出现——裸 400 不在 ACCOUNT_SCOPED_4XX，会撞进「请求自身
-  // 4xx 不冷却」的兜底，所以三条都必须显式置顶）：
-  //   1005 "exceed quota limit" —— 账号额度包用尽（GLM-5.3 不在 Start Plan 权益
-  //     内也回它）。是账号级欠费：按 402 同款 30 分钟冷却换号，到期单次重探。
-  { provider: "zcode-cn", text: "exceed quota limit", cooldownMs: BILLING_COOLDOWN_MS },
-  //   3006 "model not allowed" —— 请求自身（未知/未注册模型 id），立即穿透换模型。
-  { provider: "zcode-cn", text: "model not allowed", cooldownMs: 0 },
-  //   3012 "This client is not supported"（HTTP 405）—— 出站指纹被拒。这是实现
-  //     形状问题而非账号问题，逐号重试只会放大（同 CodeBuddy unapproved channel
-  //     的渠道级语义），整渠道短锁。
-  { provider: "zcode-cn", text: "this client is not supported", channelScope: true, cooldownMs: CHANNEL_BLOCK_MS.short },
 
   // --- Status-based rules (fallback when text doesn't match) ---
   { status: 401, cooldownMs: COOLDOWN.long },

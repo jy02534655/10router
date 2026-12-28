@@ -226,3 +226,620 @@ describe("drainDecision（排水探测决策,issue #97 收尾）", () => {
     expect(lib.drainDecision({ trigger: "schedule", active: 1, waitedMs: 0, maxWaitMs: undefined })).toBe("defer");
   });
 });
+
+describe("GitHub Releases 更新源与防降级校验", () => {
+  it("githubLatestReleaseUrl 生成稳定版 API 地址", () => {
+    expect(lib.githubLatestReleaseUrl("techysy/10router"))
+      .toBe("https://api.github.com/repos/techysy/10router/releases/latest");
+  });
+
+  it("isSafeHttpsUrl 仅放行 https 协议", () => {
+    expect(lib.isSafeHttpsUrl("https://api.github.com/repos/techysy/10router/releases/latest")).toBe(true);
+    expect(lib.isSafeHttpsUrl("http://objects.githubusercontent.com/a.tar.gz")).toBe(false);
+    expect(lib.isSafeHttpsUrl("file:///etc/passwd")).toBe(false);
+    expect(lib.isSafeHttpsUrl("not-a-url")).toBe(false);
+  });
+
+  it("parseGithubReleaseInfo 解析正式版资产并拒绝草稿/预发布", () => {
+    const raw = {
+      tag_name: "v1.8.9",
+      draft: false,
+      prerelease: false,
+      html_url: "https://github.com/techysy/10router/releases/tag/v1.8.9",
+      assets: [
+        { name: "10router-server.tar.gz", size: 48052660, browser_download_url: "https://github.com/techysy/10router/releases/download/v1.8.9/10router-server.tar.gz" },
+        { name: "SHA256SUMS-server.txt", size: 89, browser_download_url: "https://github.com/techysy/10router/releases/download/v1.8.9/SHA256SUMS-server.txt" },
+      ],
+    };
+    expect(lib.parseGithubReleaseInfo(raw)).toEqual({
+      tagName: "v1.8.9",
+      version: "1.8.9",
+      assetName: "10router-server.tar.gz",
+      assetUrl: "https://github.com/techysy/10router/releases/download/v1.8.9/10router-server.tar.gz",
+      assetSize: 48052660,
+      checksumUrl: "https://github.com/techysy/10router/releases/download/v1.8.9/SHA256SUMS-server.txt",
+      releaseUrl: "https://github.com/techysy/10router/releases/tag/v1.8.9",
+    });
+    expect(lib.parseGithubReleaseInfo({ ...raw, draft: true })).toBeNull();
+    expect(lib.parseGithubReleaseInfo({ ...raw, prerelease: true })).toBeNull();
+    expect(lib.parseGithubReleaseInfo({ ...raw, tag_name: "bad-tag" })).toBeNull();
+    // 非 https 资产 URL 一律忽略
+    const httpAsset = lib.parseGithubReleaseInfo({
+      ...raw,
+      assets: [{ name: "10router-server.tar.gz", browser_download_url: "http://example.com/a.tar.gz" }],
+    });
+    expect(httpAsset.assetUrl).toBeNull();
+    expect(httpAsset.checksumUrl).toBeNull();
+  });
+
+  it("parseSha256Sums 解析标准格式、星号二进制标记与 ./ 前缀", () => {
+    const hashA = "a".repeat(64);
+    const hashB = "B".repeat(64);
+    const text = [
+      "# comment",
+      "",
+      `${hashA}  ./10router-server.tar.gz`,
+      `${hashB} *other.tar.gz`,
+    ].join("\n");
+    expect(lib.parseSha256Sums(text, "10router-server.tar.gz")).toBe(hashA);
+    expect(lib.parseSha256Sums(text, "other.tar.gz")).toBe(hashB.toLowerCase());
+    expect(lib.parseSha256Sums(text, "missing.tar.gz")).toBeNull();
+    expect(lib.parseSha256Sums("invalid line", "10router-server.tar.gz")).toBeNull();
+  });
+
+  it("canUpdateVersion 防降级且本地版本缺失时保守返回 false", () => {
+    expect(lib.canUpdateVersion("1.8.9-test.23", "1.8.9")).toBe(true);
+    expect(lib.canUpdateVersion("1.8.8", "1.8.9")).toBe(true);
+    expect(lib.canUpdateVersion("1.8.9-test.23", "1.8.5")).toBe(false);
+    expect(lib.canUpdateVersion("1.8.9", "1.8.9")).toBe(false);
+    expect(lib.canUpdateVersion(null, "1.8.9")).toBe(false);
+    expect(lib.canUpdateVersion("1.8.9", null)).toBe(false);
+    expect(lib.canUpdateVersion("garbage", "1.8.9")).toBe(false);
+  });
+
+  it("buildAria2Args 支持透传 User-Agent", () => {
+    const args = lib.buildAria2Args({
+      url: "https://github.com/a/b/releases/download/v1.8.9/10router-server.tar.gz",
+      out: { dir: "/tmp/dl", file: "10router-server.tar.gz" },
+      userAgent: "10router-fnos-panel/1.0",
+    });
+    expect(args).toContain("--user-agent=10router-fnos-panel/1.0");
+    expect(args[args.length - 1]).toContain("10router-server.tar.gz");
+  });
+
+  it("findPayloadRoot 兼容 10router-server.tar.gz 根目录平铺布局", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "panel-lib-gh-"));
+    fs.writeFileSync(path.join(root, "custom-server.js"), "// server");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "1.8.9" }));
+    expect(lib.findPayloadRoot(root)).toBe(root);
+    expect(lib.readPayloadVersion(root)).toBe("1.8.9");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("dashboard.js 契约：已切 GitHub Releases、跟随 302、校验 SHA256 且无新版本禁用更新按钮", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../../fnos-packaging/cmd/dashboard.js"), "utf8");
+    expect(src).not.toContain("npmLatestUrl");
+    expect(src).not.toContain("npmTarballUrl");
+    expect(src).not.toContain("npm latest");
+    expect(src).toContain("githubLatestReleaseUrl");
+    expect(src).toContain("httpsRequestFollow");
+    expect(src).toContain('"user-agent": USER_AGENT');
+    expect(src).toContain("SHA256SUMS-server.txt");
+    expect(src).toContain("lib.canUpdateVersion(local, target)");
+    expect(src).toContain("s.update.inFlight || !s.update.updateAvailable");
+    expect(src).toContain("upToDateThen");
+  });
+});
+
+describe("下载进度解析、aria2c 看门狗与代理提示", () => {
+  it("buildAria2Args 启用每秒精确字节进度输出", () => {
+    const args = lib.buildAria2Args({
+      url: "https://github.com/a/b/10router-server.tar.gz",
+      out: { dir: "/var/apps/10router/.panel-staging", file: "10router-server-1.8.9.tar.gz" },
+    });
+    expect(args).toContain("--stderr=true");
+    expect(args).toContain("--summary-interval=1");
+    expect(args).toContain("--show-console-readout=true");
+    expect(args).toContain("--human-readable=false");
+    expect(args).toContain("--truncate-console-readout=false");
+  });
+
+  it("parseSizeToBytes 解析精确字节与二进制单位", () => {
+    expect(lib.parseSizeToBytes("49152B")).toBe(49152);
+    expect(lib.parseSizeToBytes("0B")).toBe(0);
+    expect(lib.parseSizeToBytes("1KiB")).toBe(1024);
+    expect(lib.parseSizeToBytes("1.5MiB")).toBe(Math.round(1.5 * 1024 * 1024));
+    expect(lib.parseSizeToBytes("2Gi")).toBe(2 * 1024 ** 3);
+    expect(lib.parseSizeToBytes("bad")).toBeNull();
+    expect(lib.parseSizeToBytes(null)).toBeNull();
+  });
+
+  it("parseEtaToSeconds 解析 d/h/m/s 组合时长", () => {
+    expect(lib.parseEtaToSeconds("28s")).toBe(28);
+    expect(lib.parseEtaToSeconds("4m12s")).toBe(252);
+    expect(lib.parseEtaToSeconds("1h2m3s")).toBe(3723);
+    expect(lib.parseEtaToSeconds("1d2h")).toBe(93600);
+    expect(lib.parseEtaToSeconds("--")).toBeNull();
+    expect(lib.parseEtaToSeconds("")).toBeNull();
+  });
+
+  it("parseAria2ProgressLine 解析 aria2c 1.36.0 实机输出与可读单位行", () => {
+    expect(lib.parseAria2ProgressLine("[#1d3f7e 49152B/65536B(75%) CN:1 DL:41938B]")).toEqual({
+      downloadedBytes: 49152,
+      totalBytes: 65536,
+      percent: 75,
+      speedBytesPerSec: 41938,
+      etaSeconds: null,
+      connections: 1,
+    });
+    expect(lib.parseAria2ProgressLine("\x1b[1;32m[#2089b0 12MiB/48MiB(25%) CN:16 DL:1.2MiB ETA:30s]\x1b[0m")).toEqual({
+      downloadedBytes: 12 * 1024 * 1024,
+      totalBytes: 48 * 1024 * 1024,
+      percent: 25,
+      speedBytesPerSec: Math.round(1.2 * 1024 * 1024),
+      etaSeconds: 30,
+      connections: 16,
+    });
+    expect(lib.parseAria2ProgressLine("[#000001 0B/0B(0%) CN:1 DL:0B]")).toEqual({
+      downloadedBytes: 0,
+      totalBytes: null,
+      percent: 0,
+      speedBytesPerSec: 0,
+      etaSeconds: null,
+      connections: 1,
+    });
+    expect(lib.parseAria2ProgressLine("12/26 23:15:15 [NOTICE] Downloading 1 item(s)")).toBeNull();
+    expect(lib.parseAria2ProgressLine("FILE: /tmp/foo.tar.gz")).toBeNull();
+    expect(lib.parseAria2ProgressLine(null)).toBeNull();
+  });
+
+  it("dashboard.js 契约：aria2c 与 Node 均上报 progress 且 aria2c 带 60s 停滞看门狗", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../../fnos-packaging/cmd/dashboard.js"), "utf8");
+    expect(src).toContain("lib.parseAria2ProgressLine");
+    expect(src).toContain("aria2c stall watchdog: no bytes for");
+    expect(src).toContain("fs.rmSync(`${dest}.aria2`, { force: true })");
+    expect(src).toContain("function setDownloadProgress");
+    expect(src).toContain('id="dlProgressWrap"');
+    expect(src).toContain('id="proxyModePill"');
+    expect(src).toContain("function renderDownloadProgress");
+    expect(src).toContain("usingProxy");
+  });
+});
+
+describe("代理校验、脱敏、NO_PROXY 绕过与优先级解析", () => {
+  it("validateProxyUrl 放行合法 http/https，拒绝空格、非法端口与非 HTTP 协议", () => {
+    expect(lib.validateProxyUrl("")).toEqual({ ok: true, value: "" });
+    expect(lib.validateProxyUrl("  http://127.0.0.1:7890  ")).toEqual({ ok: true, value: "http://127.0.0.1:7890" });
+    expect(lib.validateProxyUrl("https://u:p@proxy.example.com:8443").ok).toBe(true);
+    expect(lib.validateProxyUrl("http://[::1]:7890").ok).toBe(true);
+    expect(lib.validateProxyUrl("socks5://127.0.0.1:1080").ok).toBe(false);
+    expect(lib.validateProxyUrl("http://host with space:7890").ok).toBe(false);
+    expect(lib.validateProxyUrl("http://127.0.0.1:99999").ok).toBe(false);
+    expect(lib.validateProxyUrl("not-a-url").ok).toBe(false);
+  });
+
+  it("redactProxyUrl 与 redactSecretsInText 严防凭据泄露", () => {
+    expect(lib.proxyHasCredentials("http://user:s3cr3t@127.0.0.1:7890")).toBe(true);
+    expect(lib.proxyHasCredentials("http://127.0.0.1:7890")).toBe(false);
+    expect(lib.redactProxyUrl("http://user:s3cr3t@127.0.0.1:7890")).toBe("http://***@127.0.0.1:7890");
+    expect(lib.redactProxyUrl("https://127.0.0.1:7890")).toBe("https://127.0.0.1:7890");
+    const leaked = "aria2c failed via http://alice:topsecret@10.0.0.2:7890 (token topsecret)";
+    const safe = lib.redactSecretsInText(leaked, ["http://alice:topsecret@10.0.0.2:7890"]);
+    expect(safe).not.toContain("alice");
+    expect(safe).not.toContain("topsecret");
+    expect(safe).toContain("http://***@10.0.0.2:7890");
+  });
+
+  it("normalizeProxySettings 兼容旧版仅含 url 的配置", () => {
+    expect(lib.normalizeProxySettings({ url: "http://127.0.0.1:7890" })).toEqual({
+      mode: "custom",
+      url: "http://127.0.0.1:7890",
+      noProxy: "",
+    });
+    expect(lib.normalizeProxySettings({ url: "" })).toEqual({
+      mode: "direct",
+      url: "",
+      noProxy: "",
+    });
+    expect(lib.normalizeProxySettings({ mode: "auto", noProxy: " localhost, .local ; localhost " })).toEqual({
+      mode: "auto",
+      url: "",
+      noProxy: "localhost,.local",
+    });
+  });
+
+  it("shouldBypassProxy 始终绕过回环与内网，并匹配 NO_PROXY 规则", () => {
+    expect(lib.shouldBypassProxy("127.0.0.1")).toBe(true);
+    expect(lib.shouldBypassProxy("localhost")).toBe(true);
+    expect(lib.shouldBypassProxy("::1")).toBe(true);
+    expect(lib.shouldBypassProxy("192.168.1.10")).toBe(true);
+    expect(lib.shouldBypassProxy("10.0.0.5")).toBe(true);
+    expect(lib.shouldBypassProxy("172.20.0.1")).toBe(true);
+    expect(lib.shouldBypassProxy("172.32.0.1")).toBe(false);
+    expect(lib.shouldBypassProxy("api.github.com", "443", "")).toBe(false);
+    expect(lib.shouldBypassProxy("api.github.com", "443", ".github.com")).toBe(true);
+    expect(lib.shouldBypassProxy("sub.example.com", "443", "*.example.com")).toBe(true);
+    expect(lib.shouldBypassProxy("foo.com", "8080", "foo.com:8080")).toBe(true);
+    expect(lib.shouldBypassProxy("foo.com", "443", "foo.com:8080")).toBe(false);
+    expect(lib.shouldBypassProxy("anything.test", "443", "*")).toBe(true);
+  });
+
+  it("detectEnvProxy 与 resolveEffectiveProxy 遵循明确优先级", () => {
+    const env = {
+      HTTP_PROXY: "http://http-p:8080",
+      ALL_PROXY: "http://all-p:1080",
+      HTTPS_PROXY: "https://https-p:8443",
+      NO_PROXY: ".internal.local",
+    };
+    expect(lib.detectEnvProxy(env)).toMatchObject({ key: "HTTPS_PROXY", url: "https://https-p:8443", noProxy: ".internal.local" });
+    expect(lib.detectEnvProxy({ HTTP_PROXY: "socks5://bad:1080", all_proxy: "http://ok:7890" }).key).toBe("all_proxy");
+
+    // direct 模式强制忽略环境变量
+    expect(lib.resolveEffectiveProxy({ panelProxy: { mode: "direct" }, env })).toMatchObject({
+      mode: "direct",
+      source: "direct",
+      url: "",
+      envDetectedKey: "HTTPS_PROXY",
+    });
+    // custom 模式优先面板配置
+    expect(lib.resolveEffectiveProxy({
+      panelProxy: { mode: "custom", url: "http://panel:7890", noProxy: ".corp" },
+      env,
+    })).toMatchObject({
+      mode: "custom",
+      source: "panel",
+      url: "http://panel:7890",
+      noProxy: ".corp",
+    });
+    // auto 模式跟随环境变量并合并 NO_PROXY
+    expect(lib.resolveEffectiveProxy({
+      panelProxy: { mode: "auto", noProxy: ".custom" },
+      env,
+    })).toMatchObject({
+      mode: "auto",
+      source: "env",
+      url: "https://https-p:8443",
+      envKey: "HTTPS_PROXY",
+      noProxy: ".custom,.internal.local",
+    });
+  });
+
+  it("stripProxyEnv 移除所有大小写代理变量", () => {
+    const cleaned = lib.stripProxyEnv({
+      PATH: "/usr/bin",
+      HTTP_PROXY: "http://a:1",
+      https_proxy: "http://b:2",
+      ALL_PROXY: "http://c:3",
+      NO_PROXY: "localhost",
+    });
+    expect(cleaned).toEqual({ PATH: "/usr/bin" });
+  });
+
+  it("buildAria2Args 透传 --no-proxy 与超时/重试参数", () => {
+    const args = lib.buildAria2Args({
+      url: "https://github.com/a/b/10router-server.tar.gz",
+      out: { dir: "/tmp/dl", file: "pkg.tar.gz" },
+      proxy: "http://127.0.0.1:7890",
+      noProxy: "localhost,.local",
+    });
+    expect(args).toContain("--all-proxy=http://127.0.0.1:7890");
+    expect(args).toContain("--no-proxy=localhost,.local");
+    expect(args).toContain("--connect-timeout=20");
+    expect(args).toContain("--timeout=30");
+    expect(args).toContain("--max-tries=3");
+  });
+
+  it("parseAria2ProgressLine 兼容无百分比括注的摘要行", () => {
+    expect(lib.parseAria2ProgressLine("[#abcdef 10MiB/40MiB CN:8 DL:2MiB ETA:15s]")).toEqual({
+      downloadedBytes: 10 * 1024 * 1024,
+      totalBytes: 40 * 1024 * 1024,
+      percent: 25,
+      speedBytesPerSec: 2 * 1024 * 1024,
+      etaSeconds: 15,
+      connections: 8,
+    });
+  });
+});
+
+describe("dashboard.js 运行时契约：凭据保护、取消保护与 UI 脚本语法", () => {
+  const panel = require("../../fnos-packaging/cmd/dashboard.js");
+
+  it("mergeProxyInput 在提交脱敏占位符时保留原凭据，留空 custom 回落 direct", () => {
+    const existing = { mode: "custom", url: "http://bob:hunter2@127.0.0.1:7890", noProxy: "" };
+    const kept = panel.mergeProxyInput({ mode: "custom", url: "http://***@127.0.0.1:7890", noProxy: ".local" }, existing);
+    expect(kept.ok).toBe(true);
+    expect(kept.value).toEqual({ mode: "custom", url: "http://bob:hunter2@127.0.0.1:7890", noProxy: ".local" });
+
+    const downgraded = panel.mergeProxyInput({ mode: "custom", url: "   " }, existing);
+    expect(downgraded.ok).toBe(true);
+    expect(downgraded.value.mode).toBe("direct");
+    expect(downgraded.value.url).toBe("");
+
+    const bad = panel.mergeProxyInput({ mode: "custom", url: "socks5://127.0.0.1:1080" }, existing);
+    expect(bad.ok).toBe(false);
+  });
+
+  it("safeProxySummary 对外永不泄露密码，cancelCurrentUpdate 空闲返回 409", () => {
+    const summary = panel.safeProxySummary({
+      proxy: { mode: "custom", url: "http://bob:hunter2@127.0.0.1:7890", noProxy: "localhost" },
+    }, {});
+    expect(summary.hasCredentials).toBe(true);
+    expect(summary.url).toBe("http://***@127.0.0.1:7890");
+    expect(summary.effectiveUrl).toBe("http://***@127.0.0.1:7890");
+    expect(JSON.stringify(summary)).not.toContain("hunter2");
+    expect(JSON.stringify(summary)).not.toContain("bob");
+
+    expect(panel.cancelCurrentUpdate()).toMatchObject({ ok: false, code: 409 });
+  });
+
+  it("renderUi 包含 8 套主题与关键交互元素，且全部内联脚本通过语法校验", async () => {
+    const vm = await import("node:vm");
+    const html = panel.renderUi();
+    // light 是 :root 默认主题，其余 7 套各有 data-theme 覆盖；THEME_META 中包含全部 8 套
+    for (const theme of ["light", "dark", "glass-light", "glass-dark", "brutal", "gruvbox", "nord", "dracula"]) {
+      expect(html).toContain(`id: "${theme}"`);
+    }
+    for (const theme of ["dark", "glass-light", "glass-dark", "brutal", "gruvbox", "nord", "dracula"]) {
+      expect(html).toContain(`data-theme="${theme}"`);
+    }
+    for (const id of ["dlProgressWrap", "dlStepper", "btnCancelUpdate", "proxyModePill", "proxyModeSeg", "btnTestProxy", "apMask"]) {
+      expect(html).toContain(`id="${id}"`);
+    }
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(scripts.length).toBeGreaterThanOrEqual(2);
+    for (const code of scripts) {
+      expect(() => new vm.Script(code)).not.toThrow();
+    }
+  });
+});
+
+describe("restartHealthDecision（防异步重启误回滚竞态）", () => {
+  it("停止/启动窗口期不健康 → 继续 wait", () => {
+    expect(lib.restartHealthDecision({
+      healthy: false,
+      currentVersion: null,
+      expectedVersion: "1.8.9",
+      oldVersion: "1.8.9-test.23",
+      currentPid: null,
+      oldPid: 1507614,
+    })).toBe("wait");
+  });
+
+  it("旧进程尚未停完返回 200（版本仍为旧版）→ 继续 wait 而非误回滚", () => {
+    expect(lib.restartHealthDecision({
+      healthy: true,
+      currentVersion: "1.8.9-test.23",
+      expectedVersion: "1.8.9",
+      oldVersion: "1.8.9-test.23",
+      currentPid: 1507614,
+      oldPid: 1507614,
+    })).toBe("wait");
+    expect(lib.restartHealthDecision({
+      healthy: true,
+      currentVersion: null,
+      expectedVersion: "1.8.9",
+      oldVersion: "1.8.9-test.23",
+      currentPid: 1588999,
+      oldPid: 1507614,
+    })).toBe("wait");
+  });
+
+  it("目标新版本健康上线 → ready", () => {
+    expect(lib.restartHealthDecision({
+      healthy: true,
+      currentVersion: "1.8.9",
+      expectedVersion: "1.8.9",
+      oldVersion: "1.8.9-test.23",
+      currentPid: 1588999,
+      oldPid: 1507614,
+    })).toBe("ready");
+    expect(lib.restartHealthDecision({
+      healthy: true,
+      currentVersion: "1.8.9",
+      expectedVersion: "1.8.9",
+      oldVersion: "1.8.9-test.23",
+      currentPid: null,
+      oldPid: 1507614,
+    })).toBe("ready");
+  });
+
+  it("同版本重装必须等待 PID 变化后才 ready", () => {
+    expect(lib.restartHealthDecision({
+      healthy: true,
+      currentVersion: "1.8.9",
+      expectedVersion: "1.8.9",
+      oldVersion: "1.8.9",
+      currentPid: 100,
+      oldPid: 100,
+    })).toBe("wait");
+    expect(lib.restartHealthDecision({
+      healthy: true,
+      currentVersion: "1.8.9",
+      expectedVersion: "1.8.9",
+      oldVersion: "1.8.9",
+      currentPid: 200,
+      oldPid: 100,
+    })).toBe("ready");
+  });
+
+  it("未指定目标版本时按 PID 变化判定", () => {
+    expect(lib.restartHealthDecision({
+      healthy: true,
+      currentVersion: null,
+      expectedVersion: null,
+      oldVersion: null,
+      currentPid: 100,
+      oldPid: 100,
+    })).toBe("wait");
+    expect(lib.restartHealthDecision({
+      healthy: true,
+      currentVersion: null,
+      expectedVersion: null,
+      oldVersion: null,
+      currentPid: 200,
+      oldPid: 100,
+    })).toBe("ready");
+  });
+
+  it("dashboard.js 契约：performUpdate 与 installFromArchive 均带 expectedVersion/oldPid 等待重启，rollback 等待重启命令落稳", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../../fnos-packaging/cmd/dashboard.js"), "utf8");
+    expect(src).toContain("lib.restartHealthDecision(");
+    expect(src).toContain("healthWait({ expectedVersion: target, oldVersion: local, oldPid })");
+    expect(src).toContain("healthWait({ expectedVersion: payloadVersion, oldVersion: local, oldPid })");
+    expect(src).toContain("if (activeRestartRunning)");
+  });
+
+  it("dashboard.js 契约：检测 appcenter-cli 11000 错误、日志去重、inFlight 版本来源清晰与 10r 收紧圆角", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../../fnos-packaging/cmd/dashboard.js"), "utf8");
+    expect(src).toContain("error code|failed to launch");
+    expect(src).toContain("if (!wroteFile || process.stdout.isTTY)");
+    expect(src).toContain("s.update.inFlight.from");
+    expect(src).toContain("--radius-panel:12px");
+    expect(src).toContain("--radius-btn:8px");
+    expect(src).toContain("animation:dlStripe");
+  });
+});
+
+describe("更新失败文案清晰化、过期错误弱化与防重复展示（#2687/#2688）", () => {
+  it("healthCheckFailureInfo 明确区分旧版本仍在响应、同版未重启、缺版本号与真正不健康/超时", () => {
+    const stale = lib.healthCheckFailureInfo({
+      healthy: true,
+      currentVersion: "1.8.9-test.23",
+      expectedVersion: "1.8.9",
+      action: "update",
+    });
+    expect(stale.reason).toBe("stale-version");
+    expect(stale.stageMessage).toEqual({ key: "hcUpdateStaleVer", args: ["1.8.9-test.23", "1.8.9"] });
+    expect(stale.textZh).toContain("旧版本 1.8.9-test.23");
+    expect(stale.textZh).toContain("期望目标版本 1.8.9");
+    expect(stale.textZh).not.toContain("healthy=true");
+
+    const sameVer = lib.healthCheckFailureInfo({
+      healthy: true,
+      currentVersion: "1.8.9",
+      expectedVersion: "1.8.9",
+      action: "update",
+    });
+    expect(sameVer.reason).toBe("same-version-unrestarted");
+    expect(sameVer.stageMessage).toEqual({ key: "hcUpdateSameVer", args: ["1.8.9"] });
+    expect(sameVer.textZh).toContain("PID 未变化");
+
+    const noVer = lib.healthCheckFailureInfo({
+      healthy: true,
+      currentVersion: null,
+      expectedVersion: "1.8.9",
+      action: "install",
+    });
+    expect(noVer.reason).toBe("missing-version");
+    expect(noVer.stageMessage).toEqual({ key: "hcInstallNoVer", args: ["1.8.9"] });
+    expect(noVer.textZh).toContain("安装后健康检查未通过");
+
+    const unhealthy = lib.healthCheckFailureInfo({
+      healthy: false,
+      currentVersion: "n/a",
+      expectedVersion: "1.8.9",
+      action: "update",
+    });
+    expect(unhealthy.reason).toBe("unhealthy");
+    expect(unhealthy.stageMessage).toEqual({ key: "hcUpdateUnhealthy", args: ["1.8.9"] });
+    expect(unhealthy.textZh).toContain("超时");
+    expect(unhealthy.textZh).toContain("未在规定时间内恢复健康");
+  });
+
+  it("normalizeUpdateMessage 无损兼容旧版英文持久化报错字符串", () => {
+    expect(lib.normalizeUpdateMessage("health check failed after update (healthy=true, currentVersion=1.8.9-test.23, expected 1.8.9)"))
+      .toEqual({ key: "hcUpdateStaleVer", args: ["1.8.9-test.23", "1.8.9"] });
+    expect(lib.normalizeUpdateMessage("health check failed after update (healthy=false, currentVersion=n/a, expected 1.8.9)"))
+      .toEqual({ key: "hcUpdateUnhealthy", args: ["1.8.9"] });
+    expect(lib.normalizeUpdateMessage("version verify failed after install (healthy=true, currentVersion=1.8.8, expected 1.8.9)"))
+      .toEqual({ key: "hcInstallStaleVer", args: ["1.8.8", "1.8.9"] });
+    const structured = { key: "updatedTo", args: ["1.8.8", "1.8.9"] };
+    expect(lib.normalizeUpdateMessage(structured)).toBe(structured);
+    expect(lib.normalizeUpdateMessage("request timeout: github.com")).toBe("request timeout: github.com");
+  });
+
+  it("isStaleUpdateFailure 准确区分过期失败与真实未达成目标的失败", () => {
+    const failedTo189 = {
+      at: 1798300895000,
+      trigger: "manual",
+      ok: false,
+      cancelled: false,
+      from: "1.8.9-test.23",
+      to: "1.8.9",
+      message: "health check failed after update (healthy=true, currentVersion=1.8.9-test.23, expected 1.8.9)",
+    };
+    // #2687 现场：已是 1.8.9 且健康 → 过期失败
+    expect(lib.isStaleUpdateFailure({
+      last: failedTo189,
+      localVersion: "1.8.9",
+      runningVersion: "1.8.9",
+      latestVersion: "1.8.9",
+      updateAvailable: false,
+      healthy: true,
+      staleBuild: false,
+    })).toBe(true);
+
+    // 真实失败：仍运行 1.8.9-test.23，有待更新 1.8.9 → 不可弱化
+    expect(lib.isStaleUpdateFailure({
+      last: failedTo189,
+      localVersion: "1.8.9-test.23",
+      runningVersion: "1.8.9-test.23",
+      latestVersion: "1.8.9",
+      updateAvailable: true,
+      healthy: true,
+      staleBuild: false,
+    })).toBe(false);
+
+    // 主应用不健康或磁盘/运行构建不一致 → 不可弱化
+    expect(lib.isStaleUpdateFailure({
+      last: failedTo189,
+      localVersion: "1.8.9",
+      runningVersion: "1.8.9",
+      latestVersion: "1.8.9",
+      updateAvailable: false,
+      healthy: false,
+      staleBuild: false,
+    })).toBe(false);
+    expect(lib.isStaleUpdateFailure({
+      last: failedTo189,
+      localVersion: "1.8.9",
+      runningVersion: "1.8.9-test.23",
+      latestVersion: "1.8.9",
+      updateAvailable: false,
+      healthy: true,
+      staleBuild: true,
+    })).toBe(false);
+
+    // 离线上传更高版本失败（1.9.0 未达成）→ 即使 1.8.9 是最新也保留报错
+    expect(lib.isStaleUpdateFailure({
+      last: { ...failedTo189, trigger: "upload", from: "1.8.9", to: "1.9.0" },
+      localVersion: "1.8.9",
+      runningVersion: "1.8.9",
+      latestVersion: "1.8.9",
+      updateAvailable: false,
+      healthy: true,
+      staleBuild: false,
+    })).toBe(false);
+
+    // 成功/取消记录不属于过期失败
+    expect(lib.isStaleUpdateFailure({ last: { ...failedTo189, ok: true }, healthy: true, latestVersion: "1.8.9", updateAvailable: false })).toBe(false);
+    expect(lib.isStaleUpdateFailure({ last: { ...failedTo189, cancelled: true }, healthy: true, latestVersion: "1.8.9", updateAvailable: false })).toBe(false);
+  });
+
+  it("dashboard.js 契约：v1.1.2 移除自相矛盾英文报错串、折叠过期失败、已是最新无冗余箭头且按钮间距留白", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../../fnos-packaging/cmd/dashboard.js"), "utf8");
+    expect(src).toContain('const PANEL_VERSION = "1.1.2";');
+    expect(src).not.toContain("health check failed after update (healthy=");
+    expect(src).not.toContain("version verify failed after install (healthy=");
+    expect(src).toContain("lib.healthCheckFailureInfo");
+    expect(src).toContain("lib.normalizeUpdateMessage");
+    expect(src).toContain("lib.isStaleUpdateFailure");
+    expect(src).toContain('id="lastRecordWrap"');
+    expect(src).toContain("ver-same-note");
+    expect(src).toContain("update-actions");
+    expect(src).toContain("hcUpdateStaleVer");
+    expect(src).toContain("hcUpdateUnhealthy");
+    expect(src).toContain("lastRecordStale");
+    expect(src).toContain("sameAsLatest");
+  });
+});

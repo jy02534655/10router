@@ -2,9 +2,39 @@
 
 > 面向用户的精简更新见 [`public/i18n/changelog/`](https://github.com/techysy/10router/tree/main/public/i18n/changelog)（`en.md` / `zh-CN.md` / `zh-TW.md`，仪表盘「Change Log」按界面语言加载对应文件）。本文件为完整开发日志，按版本从上往下排列。
 
-## v1.8.9（2026-12-25）
+## v1.8.9（2026-12-26）
 
-- **ZCode 补记 `GLM-5.4` 周末活动元数据（2026-12-25）**：`zcode-cn` 与 `zcode-free` 已预置 `glm-5.4`（均不在 `models[0]` ping 位，能力走 canonical `glm-5.4` 1M/131072 全模态行），现按 `ZCODE WEEKEND BUILD` 截图补充 `promoFreeUntil: "2026-12-28T09:00:00+08:00"` 与 `promoFreeNote`（1亿 Tokens，2026-12-25 23:00 生效至 2026-12-28 09:00，Start Plan 可用）；因 ZCode 为逐包 token 池渠道（无积分倍率体系），不设置虚假 `rateMultiplier: 0`。⚠️ 登记时尚未到 23:00 生效时间，未现网复核实际出字。
+- **彻底下架 ZCode Start Plan 代理（`zcode-cn` / `zcode-free`）与 ZCode 活动奖励开关（2026-12-26）**：
+  - **移除代理与 UI 入口**：删除 `zcode-cn` / `zcode-free` 注册表条目、`usage/zcode-cn.js`、`shared/zcode/systemPrefix.js`、`oauth/providers/zcode-cn.js`、`public/providers/zcode-free.png`、`errorConfig` 三条规则、`providerCategories`、`providerIcon` 别名、`DefaultExecutor` / `BaseExecutor` / `auth.js` / `NoAuthProxyCard.js` 中对 `zcode-cn` 与 `zcode-free` 的分支，以及 `OAuthModal.js` 与 OAuth 路由中的 `zcode-cn` 项（保留 `minimax-free` / `trae-free` 共用的 `zcodeGatewayHost` / `zcodeGatewayPort` 设置键）。
+  - **移除 ZCode 活动奖励开关与相关读取逻辑**：删除 `zcodeCampaign.js`、`zcodeCampaignClaim.js`、`zcode-cn-campaign` 定时调度与手动触发入口（`initializeApp.js`、`api/settings/route.js`、`api/checkin/run/route.js`、`checkinStatus.js`、`CheckinStatusCard.js`、`ExperimentalClient.js`、`settingsRepo.js` 默认项及双语词典）；同步移除 `open-sse/services/usage/glm.js` 中仅为活动奖励挂载的 `zcodeJwtToken` 回退读取逻辑，**官方付费 GLM Coding Plan（`glm` / `glm-cn` API Key 与 OAuth 线）完整保留不受影响**。
+  - **存量数据安全容错**：新增非破坏性迁移 `010-delist-zcode-connections.js`（不提升 `SCHEMA_VERSION`，不删行、不清凭据），启动时将残留的活跃 `zcode-cn` / `zcode-free` 连接置为 `isActive = 0` 并记录 `delistReason: "zcode_delisted_2026-12-26"`，防止 `DefaultExecutor` 回退 `PROVIDERS.openai` 误发 token；历史用量统计与 `zcode-plugin` 账本导入链路保留不变。
+  - **测试、快照与基线**：移除 `zcode-cn-provider.test.js` 与 `zcode-campaign-claim.test.js`（及两份验证码 probe 脚本），新增 `migration-010-delist-zcode.test.js`，更新受影响的单元测试、`golden-url-header` 快照、`providers-baseline.json`、`alias-baseline.json` 与 `known-inventory.json`。
+
+- **补齐 Jina 全生态统一网关 MVP（Reader / Search / Rerank / Decision，#243，2026-12-26）**：
+  - **`r.jina.ai`（`POST /v1/web/fetch`）**：切至 `Accept: application/json`（兼容 JSON 信封与纯文本回退）；按白名单透传 `provider_options`（`X-Engine`、`X-Return-Format`、`X-Timeout`、`X-Token-Budget`、`X-Page`、`X-Target-Selector`、`X-Wait-For-Selector`、`X-Remove-Selector`、`X-Retain-Images`、`X-Retain-Links`、`X-With-Links-Summary`、`X-No-Cache`）；`jina-ocr-v1`（40 倍消耗）默认关闭，仅显式请求且未设 `JINA_READER_DISABLE_OCR=1` 时放行并强制附带硬预算上限（默认 50,000 / 硬顶 200,000）；自定义 `baseUrl` 走 `fetchPublic` 防 SSRF 并校验 `http:` / `https:` 协议。
+  - **`s.jina.ai`（`POST /v1/search`）**：新增 `buildJinaSearchRequest` 与 `normalizeJinaSearch`（Bearer 鉴权必带 Key，支持 `X-Site` / `X-Engine` / `X-Timeout` / `X-Token-Budget` / `X-No-Cache`），并在 `search.js` 与 `fetch.js` 接入 `saveRequestUsage` 记录用量。
+  - **密钥复用、探针与 Rerank / Decision 扩展**：`jina-reader` 支持 `credentialFallback: "jina-ai"` 复用同一把 `jina_...` Key（错误锁保持 `webfetch:jina-reader` 隔离），`fetchConfig.method` 修正为 `POST`，探针改走轻量 `POST https://api.jina.ai/v1/embeddings` 并对齐官方 10M 免费 starter token 说明（中英繁三语覆盖）；`jina-ai` 补齐 `jina-reranker-v3`、`jina-reranker-m0`（多模态）与 `jina-decision-v1`（`POST https://api.jina.ai/v1/decisions`，`kind: "systemone"`），`systemoneCore.js` 兼容 `prompt_tokens` / `total_tokens`；修复 `validate/route.js` 混合 `media + systemone` 探针分流、补齐 `LobeProviderIcon.js` 的 `jina-reader` 图标映射，并修正 `models/info/route.js` 中 `webFetch` 路径为 `/v1/web/fetch`。
+
+- **补齐其余 System One 决策家族 `Codiv` / `v1m` / `THX`（2026-12-25）**：在 `src/shared/utils/modelFamily.js` 新增 `codiv`（复用 `/providers/codiv.png`，覆盖 `openjev-*`、`laya-1.0`、`verdict-1.4`、`clm-v0.1`、`jevk5-0.3`、`clef-flash-1.0`，同时保持对话模型 `codiv/diffusiongemma-26b` 不误归为决策）、`v1m`（复用 `/providers/v1m.png`，覆盖 `rev-latest`、`v1m-decision-engine`）与 `thx`（复用 `/providers/thx.png`，覆盖 `thx-01`），全部挂载 `kind: "decision"`（渲染「决策 / Decision」微徽标），同步更新单测与三语更新日志。
+
+- **补齐 `Jev` 与 `Rerank` 独立家族、类型微徽标并修复 `Drex` 卡片图标透传（2026-12-25）**：
+  - 在 `src/shared/utils/modelFamily.js` 新增 `FAMILY_KIND_META` 与 `getFamilyKindMeta`（统一 `decision` / `rerank` 微徽标文案、配色与无图回退 Material Symbol：`psychology` / `sort`）；新增 `jev` 决策家族（`jev-1.13-free`、`typesafe/jev-1.13`、`jev-1.14`、`jev-1.16` 等）与 `rerank` 重排家族（`rerank-*`、`jina-reranker-*`、`BAAI/bge-reranker-*`、`reranker-*` 等，`BRAND_FAMILIES.reranker = "rerank"`）。
+  - `EndpointPageClient.js`（「活跃模型家族 (24h)」）与 `UsageStats.js`（使用情况 → 按模型表格）统一渲染独立的「决策 / Decision」与「重排 / Rerank」胶囊微徽标，并在无厂商 PNG 时改用对应语义图标；同时补修 `ActiveModelsDigestCard` 聚合 `group` 对象此前漏存 `iconSrc` / `kind` 导致 `Drex` 卡片仍回退拼接 `/providers/feige-drex.png` 的隐患。
+  - 补齐 `public/i18n/literals/zh-CN.json` 与 `zh-TW.json` 的 `Decision` / `Rerank` 词条，更新 `model-family-chart.test.js` 与 `api-key-endpoint-digest-i18n.test.js` 防回归断言。
+
+- **将 `Drex` 归为独立决策模型家族（2026-12-25）**：此前 `drex-v1.0` / `drex-v1.1` / `drex-v1.5` / `drex-latest` / `drex-max` / `drex-v2.0` 等 System One 决策模型在仪表盘「活跃模型家族 (24h)」面板中因未登记 `FAMILY_META` 而落入「其他」分组。在 `src/shared/utils/modelFamily.js` 中为 `FAMILY_META` 与 `ACTIVE_MODEL_FAMILIES` 新增独立 `drex` 家族（`label: "Drex"`、`kind: "decision"`），并支持通过可选 `iconSrc` 直接复用仓库既有 `public/providers/drex.png`（不复制重复 `feige-*` 资产）；同步更新 `EndpointPageClient.js` 优先读取 `f.iconSrc`，并补充 `model-family-chart.test.js`（含磁盘图标存在性校验）与 `api-key-endpoint-digest-i18n.test.js` 用例。本次未改动 `Jev` 归类，也未新增卡片类型徽标。
+
+- **对齐 CreditDaddy 修复 Qoder/小浣熊分类并接入 Loomy 2.0 签到（#241，2026-12-25）**：修复 `qoderCheckin.js` 与小浣熊签到状态分类口径；更新 `open-sse/services/usage/loomy.js` 并新增 `src/sse/services/loomyCheckin.js` 接入 Loomy 2.0 每日签到与用量解析（原同 PR 合入的 ZCode 活动奖励部分已随 `d2cc78e6d` 彻底下架）。
+
+- **活动奖励开关收敛至下方「独立开关」并精简为极简模式（2026-12-25）**：
+  - `CheckinStatusCard.js` 移除 `slice === "standalone"` 卡片及「活动奖励」筛选按钮，顶部 KPI 统计口径维持每日签到项不变；`ExperimentalClient.js` 的 `StandaloneCampaignPanel` 将 `codeBuddyCompensation` 等独立活动开关改为极简模式（仅保留图标、标题、`活动奖励` 微徽章、一行说明、手动「领取」按钮与一次性结果提示及原生 `Toggle` 开关）。
+  - 补齐 `combos/page.js`（`Diagnose Combo` 诊断弹窗）、`ComboFormModal.js` 与 `media-providers/combo/[id]/page.js` 的 `zh-CN` / `zh-TW` i18n 词条。
+
+- **重构实验性页「今日签到状态 / 每日签到」仪表盘布局与信息密度（2026-12-25）**：借鉴紧凑 4 列总览结构并严格保持 10Router 原生暖色 UI 语言（不混入冷色蓝灰）：
+  - **4 格高密度 KPI 总览条**：由原 6 格（含多项零值）收敛为「纳入账号（含已禁用与启用渠道数）/ 今日完成（完成/总数 + 分段进度条 + 待签/失败）/ 今日积分（主要来源或完成率）/ 待处理与异常（正常态徽章 + 分项汇总 + 最近执行时间）」。
+  - **统一响应式 4 列网格（消除残缺空行）**：取消拆碎三组的 `3+3+1 / 2+空 / 1+空+空` 留洞布局，合并至温润底盘（`bg-bg`）上的统一 4 列网格（`@min-[960px]:grid-cols-4`），保留「自动开正常优先 → 待处理/异常 → 自动关滞后」排序与 `items-start` / `self-start` 防拉伸；在筛选栏增加分类切换（`全部分类 / 每日签到 / 自动发放`）及隐藏空项计数，并保留 `aria-pressed`。
+  - **高辨识度卡片层级**：每张卡片头部复用 `ProviderIcon` 渲染真实供应商 Logo（无图回退首字母色块）+ 账号数与非默认类型微徽章（`自动发放`）+ 原生 `Toggle`；内置绿/琥珀/红分段进度条与对齐的「今日积分 / 状态 / 最近执行」键值行；底栏收敛为「补签」与「明细 / 收起」操作（默认全部收起 `expanded[item.key] === true`）。正常卡回到干净 `bg-surface` 卡片面，仅异常/待处理/关闭态通过柔和边框与语义色区分，不再全卡刷淡粉橙。
+  - **词典与单测**：补齐 `zh-CN.json` / `zh-TW.json` 新词条，更新 `ui-capsule-visual-language.test.js`（4 列容器查询）并在 `checkin-status-dashboard.test.js` 新增结构密度契约测试。
 
 - **组合（Combo）全链路修复与 P0/P1/P2 重构（2026-12-25）**：
   - **P0 止血**：`checkFallbackError` 新增 `MEMBER_INCOMPATIBLE_4XX`（`406/413/415/422`）与 `MEMBER_INCOMPATIBLE_RE` 窄口径成员不兼容/超限识别，在保持账号层 `shouldFallback: false, cooldownMs: 0`（不误锁健康号）的前提下输出 `switchMember: true` 与 `comboAction` 枚举，解决 `router` 选中 `autoclaw-cn/zai_auto` 报 406 后整轮中止问题；`combo.js` 修复传 alias 而非 canonical providerId 导致 `rule.provider` 规则失配的隐患；`filterDisabledComboModels` 与 `getComboModels` 联动过滤供应商级全局 `disabledModels`（含 alias 归一）；`AUTOCLAW_FOREIGN_IDENTITY_PHRASES` 增补 `"you are hermes agent"`；`router.js` 支持 Responses API `input` 与 Gemini `contents` 并透传 `requiredCapabilities`；`comboRouter.js` 补齐静默 `return null` 告警、并行解析能力卡并在内部二次防呆过滤禁用候选。

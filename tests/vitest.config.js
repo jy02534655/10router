@@ -6,24 +6,47 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "path";
 // 导入当前配置文件路径转换函数。
 import { fileURLToPath } from "url";
-// 复用 Vitest 自带 Vite 的 esbuild 转换，避免新增测试依赖。
-// 直接按包名解析：npm 11 会把 vite 提升到 tests/node_modules，不再嵌套在 vitest 下。
-import { transformWithEsbuild } from "vite";
 
-// 仅在测试导入源码时转换 src 下 .js 中的 JSX。
+// 仅在测试导入新面板（优化器 / 模型工具）源码时按需转换 src 下 .js 中的 JSX。
+const PANEL_JSX_SOURCE_PREFIXES = [
+  "/src/app/(dashboard)/dashboard/optimizer/",
+  "/src/app/(dashboard)/dashboard/model-tools/",
+  "/src/app/(dashboard)/dashboard/console-log/",
+  "/src/shared/components/",
+];
+
+// 懒加载 Vite 自带的转换器：只有面板测试真正导入 JSX 源码时才加载，
+// 不新增 tests/package.json 依赖，也不让其它测试文件在导入阶段受它影响。
+let transformPromise = null;
+function loadJsxTransform() {
+  if (!transformPromise) {
+    transformPromise = import("vite").then((vite) => {
+      // Vite 8+ 提供 transformWithOxc；旧版本退回随 Vite 一起安装的 esbuild 转换。
+      if (typeof vite.transformWithOxc === "function") {
+        return (code, filename) => vite.transformWithOxc(code, filename, { lang: "jsx", jsx: { runtime: "automatic" } });
+      }
+      return (code, filename) => vite.transformWithEsbuild(code, filename, { loader: "jsx", jsx: "automatic" });
+    });
+  }
+  return transformPromise;
+}
+
+// 只在面板源码的 .js 文件上启用 JSX 转换。
 const jsxSourcePlugin = {
   // 插件名称用于调试。
   name: "optimizer-panel-jsx-source",
   // 在 Vite 默认导入分析前执行。
   enforce: "pre",
   // 转换匹配的源码模块。
-  transform(code, id) {
-    // 去掉 Vite 查询参数，得到真实文件路径。
-    const filename = id.split("?")[0];
-    // 非 src 下的 JavaScript 保持原有处理。
-    if (!filename.includes("/src/") || !filename.endsWith(".js")) return null;
+  async transform(code, id) {
+    // 去掉 Vite 查询参数，得到真实文件路径并统一分隔符。
+    const filename = id.split("?")[0].replace(/\\/g, "/");
+    // 非面板源码的 JavaScript 保持原有处理。
+    if (!filename.endsWith(".js")) return null;
+    if (!PANEL_JSX_SOURCE_PREFIXES.some((prefix) => filename.includes(prefix))) return null;
     // 使用 React 自动运行时转换 JSX。
-    return transformWithEsbuild(code, filename, { loader: "jsx", jsx: "automatic" });
+    const transformJsx = await loadJsxTransform();
+    return transformJsx(code, filename);
   },
 };
 
@@ -54,7 +77,7 @@ if (!declaredDeps.lowdb) {
 }
 
 export default defineConfig({
-  // 启用仅针对源码 JSX 的测试转换插件。
+  // 启用仅针对面板源码 JSX 的测试转换插件。
   plugins: [jsxSourcePlugin],
   test: {
     environment: "node",
@@ -66,10 +89,7 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "**/.claude/**", "**/dist/**", ...conditionalExcludes],
     // Allow many it.concurrent cases (real provider smoke runs ~50 providers in parallel)
     maxConcurrency: 60,
-    // 重 sqlite/临时库用例要建库、跑迁移、动态 import 大模块；并行满载时 5s 默认超时
-    // 会随机假失败（optimizer-acceptance / review 系列）,这里放宽到 20s，hang 死仍会被抓到。
-    testTimeout: 20000,
-    hookTimeout: 20000,
+    // 默认保持 Vitest 的 5s；重 sqlite/临时库用例在各自测试文件/用例上显式放宽。
     // Suppress noisy console output from handlers under test
     silent: false,
   },

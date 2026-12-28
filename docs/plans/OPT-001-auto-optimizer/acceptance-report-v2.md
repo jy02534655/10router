@@ -138,7 +138,7 @@ npx vitest run unit/optimizer-acceptance-v2.test.js unit/optimizer-acceptance-sc
 证据：
 
 - 基线字段与迁移：[schema.js](../../../src/lib/db/schema.js#L255-L261)、
-  [013-optimizer-rule-restore-baseline.js](../../../src/lib/db/migrations/013-optimizer-rule-restore-baseline.js)。
+  [014-optimizer-rule-restore-baseline.js](../../../src/lib/db/migrations/014-optimizer-rule-restore-baseline.js)。
 - 到期恢复：[ruleRepository.js](../../../src/lib/optimizer/ruleRepository.js#L201-L235) 写入 `restoredAt`/`restoredWeight` 并记录 `restored` 事件；
   [optimizerRuntime.js](../../../src/sse/services/optimizerRuntime.js#L55-L65) 在刷新时过滤已过期规则。
 - 30 天夹取：[autoRuleWriter.js](../../../src/lib/optimizer/autoRuleWriter.js#L27-L54)。

@@ -444,13 +444,13 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
     vi.resetModules();
   });
 
-  it("defaults to cached_decision when the env override is absent or invalid", async () => {
-    // 未设置 → 默认 cached_decision（决策不在请求关键路径上）。
+  it("defaults to off when the env override is absent or invalid", async () => {
+    // 未设置 → 默认 off（保持既有用户的原始 fallback 行为）。
     const unset = await importRouterWithMode(undefined);
-    expect(unset.getDecisionMode()).toBe("cached_decision");
-    // 非法值同样回退默认，而不是静默落到 sync_gated 关键路径。
+    expect(unset.getDecisionMode()).toBe("off");
+    // 非法值同样回退默认 off，而不是静默落到新路由路径。
     const invalid = await importRouterWithMode("not-a-real-mode");
-    expect(invalid.getDecisionMode()).toBe("cached_decision");
+    expect(invalid.getDecisionMode()).toBe("off");
   });
 
   it("providerOf splits the provider segment", () => {
@@ -521,7 +521,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("cached_decision miss degrades to health_rank order and refreshes in the background", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     expect(mod.getDecisionMode()).toBe("cached_decision");
     primeDecision("claude/claude-sonnet-4.5");
     // 冷却成员必须在本次请求里被后置（等价 health_rank）。
@@ -547,7 +547,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("cached_decision reuses the background-refreshed pick without a live decision", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     primeDecision("claude/claude-sonnet-4.5");
     const body = chatBody({ messages: [{ role: "user", content: "cache hit probe" }] });
     const opts = { routerModel: "drex/drex-v1.5", body, candidates: CANDIDATES, optimizedModels: CANDIDATES };
@@ -572,7 +572,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("cached_decision 的 key 不含逐轮变化的用户文本：下一轮换了说法仍命中", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     primeDecision("claude/claude-sonnet-4.5");
     const base = { routerModel: "drex/drex-v1.5", candidates: CANDIDATES, optimizedModels: CANDIDATES, comboName: "autoModel" };
     // 第一轮：未命中并触发后台刷新写入缓存。
@@ -593,7 +593,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("cached_decision 的 key 不含候选切片顺序：供应商轮转后仍可命中", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     primeDecision("claude/claude-sonnet-4.5");
     const body = chatBody({ messages: [{ role: "user", content: "rotation probe" }] });
     const base = { routerModel: "drex/drex-v1.5", body, comboName: "autoModel" };
@@ -616,7 +616,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("cached_decision pick 离开候选池后失效", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     primeDecision("claude/claude-sonnet-4.5");
     const body = chatBody({ messages: [{ role: "user", content: "shape probe" }] });
     const base = { routerModel: "drex/drex-v1.5", body, candidates: CANDIDATES, optimizedModels: CANDIDATES, comboName: "autoModel" };
@@ -633,7 +633,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("cached_decision 不把纯文本决策复用到带图像内容块的请求", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     primeDecision("claude/claude-sonnet-4.5");
     const body = chatBody({ messages: [{ role: "user", content: "shape probe" }] });
     const base = { routerModel: "drex/drex-v1.5", body, candidates: CANDIDATES, optimizedModels: CANDIDATES, comboName: "autoModel" };
@@ -656,7 +656,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("决策路径抛错时降级为健康排序，不把主请求带崩", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     // messages 的 getter 抛错 → 缓存 key 构造抛错；router 是 advisory，必须降级而不是 reject。
     const hostile = { stream: true, get messages() { throw new Error("key construction blew up"); } };
     const result = await mod.routeComboRequest({
@@ -724,7 +724,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("decision gate skips the call when the router model itself is cooling", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     primeDecision("claude/claude-sonnet-4.5");
     coolModel("drex/drex-v1.5");
     mockCore.handleSystemoneCore.mockClear();
@@ -740,7 +740,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("decision gate rejects a pick whose member has gone cooling", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     primeDecision("claude/claude-sonnet-4.5");
     coolModel("claude/claude-sonnet-4.5");
 
@@ -755,7 +755,7 @@ describe("decision modes (cached_decision / health_rank / off)", () => {
   });
 
   it("concurrency gate skips the third in-flight decision for the same provider", async () => {
-    const mod = await importRouterWithMode(undefined);
+    const mod = await importRouterWithMode("cached_decision");
     mockModel.getModelInfo.mockImplementation(async (m) =>
       m === "drex/drex-v1.5" ? { provider: "drex", model: "drex-v1.5" } : { provider: m.split("/")[0], model: m.split("/").slice(1).join("/") }
     );

@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 // 优化器文案归位防回潮：literals 只允许保留公共模块使用的 key，
@@ -12,7 +11,9 @@ const ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const LITERALS_DIR = path.join(ROOT, "public/i18n/literals");
 const OPTIMIZER_DIR = path.join(ROOT, "public/i18n/optimizer");
 const OPTIMIZER_CLIENT = path.join(ROOT, "src/app/(dashboard)/dashboard/optimizer/OptimizerClient.js");
-const BASELINE_REFS = ["v1.8.7", "origin/v1.8.7"];
+// v1.8.7 的 literals key 快照固化在仓内，CI 的浅克隆和没有 tag 的检出
+// 都不影响基线比较，也不再需要联网或本地 git 引用。
+const BASELINE_LOCALES = readJson(path.join(ROOT, "tests/__fixtures__/optimizer-i18n-literals-v1.8.7.json")).locales;
 
 // 已迁移到 optimizer 词典的优化器专用 key（Enabled 与公共页面共用，保留在 literals）。
 const MIGRATED_EXCLUSIVE = [
@@ -82,6 +83,9 @@ const PUBLIC_LITERAL_ALLOWLIST = [
   "About",
   "About CreditDaddy",
   "Active model families (24h)",
+  // origin/main 在 v1.8.7 之后新增的公共文案 key（网关路径提示、默认 Thinking 档位说明）。
+  "Getting a 404? The path must keep its brand segment (e.g. /gateway/minimax/v1/messages or /gateway/trae/v1/messages) — CreditDaddy serves only the branded endpoints, and a build older than the rename still serves the old /gateway/v1/messages, so upgrade CreditDaddy rather than editing this field.",
+  "Default thinking level for requests that do not set one. To force a level, copy the model name with its (level) suffix.",
   "Added",
   "Audio",
   "Audio input",
@@ -89,6 +93,16 @@ const PUBLIC_LITERAL_ALLOWLIST = [
   "Combo name already exists",
   "CreditDaddy",
   "CreditDaddy is a companion app for AI coding accounts: multi-account management and daily credit claiming.",
+  // 以下为 origin/main 在 v1.8.7 之后新增的公共文案 key（桌面壳更新提示、CodeBuddy 11128 诊断开关、供应商前缀冲突）。
+  "Please sign in to update via the desktop shell.",
+  "Only the desktop install (tray shell) can take over from here — download the installer from the release page instead.",
+  "Diagnostics",
+  "CodeBuddy 11128 request-shape log",
+  "When a CodeBuddy 11128 (unapproved channel) hits, log one redacted shape line — counts, field names and a structural hash; never message text, tool schemas, headers or credentials. Hot-switchable, no restart needed.",
+  "Currently ON via environment variable DEBUG_CB_REQUEST_SHAPE — turning the toggle off here won't disable it until the env var is removed.",
+  "Error toggling CodeBuddy 11128 request-shape log:",
+  "Prefix conflict",
+  "Prefix \"{prefix}\" collides with built-in provider \"{conflict}\". Models under this prefix are routed to the built-in provider, not to this node — rename the prefix to use it.",
   "Enabled",
   "Error toggling Xiaohuanxiong auto daily points:",
   "Expires",
@@ -110,93 +124,187 @@ const PUBLIC_LITERAL_ALLOWLIST = [
   "Xiaohuanxiong auto daily points",
   "models",
   "providers",
-  // 上游 v1.8.8 / v1.8.9 新增的公共文案 key（签到卡片、CodeBuddy 11128 request-shape 日志、
-  // 自建节点前缀冲突提示、胶囊主题等），都是公共模块文案，不属于优化器词典。
-  "Accounts tracked",
-  "Already done",
-  "Appearance",
-  "Attention",
-  "Auth cooling",
-  "Auto OFF",
-  "Auto ON",
-  "Auto-claim the SenseTime Raccoon daily points (no-CAPTCHA direct path only; accounts needing the slider CAPTCHA are marked for manual claim on the connection card)",
-  "AutoClaw",
-  "Automatically check in CodeBuddy international accounts daily (retries all day until confirmed)",
-  "Bind WeChat",
-  "Campaign reward",
-  "Capsule-style dashboard",
-  "Checked in",
-  "Click to disable auto check-in",
-  "Click to enable auto check-in",
-  "CodeBuddy 11128 request-shape log",
-  "CodeBuddy CN",
-  "CodeBuddy CN compensation",
-  "CodeBuddy Intl",
-  "CodeBuddy Intl auto daily check-in",
-  "CodeBuddy Intl auto-checks in daily (retries all day until confirmed)",
-  "Collapse accounts",
-  "Collapse list",
-  "Controlled in Standalone switches below",
-  "Credentials",
-  "Currently ON via environment variable DEBUG_CB_REQUEST_SHAPE — turning the toggle off here won't disable it until the env var is removed.",
-  "Daily check-in / credit claim",
-  "Daily sign-in",
-  "Diagnostics",
-  "Error toggling CodeBuddy 11128 request-shape log:",
-  "Expand accounts",
-  "Expand list",
-  "Failed to load check-in status",
-  "Failed to run check-in",
-  "Failed to update auto check-in setting",
+  // 以下为 origin/main 在分支之后新增的公共文案 key（签到状态卡、实验性页面、胶囊布局、供应商显示名等）。
   "Fetch Xiaohuanxiong Models",
-  "Frequency limit reached. Please try another model for now.",
-  "Frequency limit reached. Resets at {time}.",
-  "Granted daily, nothing to press",
-  "Hide empty items",
-  "Independent switches that are not tied to a daily check-in",
-  "Last run",
-  "Lingxi",
-  "Loading check-in status...",
-  "LobsterAI",
-  "Meoo",
-  "MiniMax Code",
-  "Need CAPTCHA",
-  "Needs attention",
-  "New feature",
-  "No CodeBuddy Intl connections to check in",
-  "No accounts tracked yet",
-  "No activity",
-  "No check-in items match the current filter.",
-  "Note",
-  "Only the desktop install (tray shell) can take over from here — download the installer from the release page instead.",
-  "Paused from inference routing, still checked in daily",
-  "Pending",
-  "Please sign in to update via the desktop shell.",
-  "Prefix \"{prefix}\" collides with built-in provider \"{conflict}\". Models under this prefix are routed to the built-in provider, not to this node — rename the prefix to use it.",
-  "Prefix conflict",
+  "Urgent",
+  "Attention",
   "Promo",
-  "Qoder",
-  "QuWork",
+  "New feature",
+  "Note",
+  "Daily check-in / credit claim",
+  "Standalone switches",
+  "Independent switches that are not tied to a daily check-in",
+  "Auto-claim the SenseTime Raccoon daily points (no-CAPTCHA direct path only; accounts needing the slider CAPTCHA are marked for manual claim on the connection card)",
+  "Credentials",
+  "Campaign reward",
+  "Daily sign-in",
+  "the account checks in; the scheduler posts the sign-in endpoint",
+  "Granted daily, nothing to press",
+  "the provider grants the points on login or through a daily activity claim",
+  "{on} of {total} enabled",
+  "Frequency limit reached. Resets at {time}.",
+  "Frequency limit reached. Please try another model for now.",
+  "Capsule-style dashboard",
+  "Appearance",
+  "Use the floating capsule layout — rounded floating sidebar, pill-shaped navigation, soft canvas. Turn this off to go back to the classic layout.",
+  "CodeBuddy Intl auto daily check-in",
+  "Automatically check in CodeBuddy international accounts daily (retries all day until confirmed)",
+  "No CodeBuddy Intl connections to check in",
+  "CodeBuddy Intl auto-checks in daily (retries all day until confirmed)",
+  "Today's check-in status",
+  "Accounts tracked",
+  "{count} disabled included",
+  "Last run",
+  "Loading check-in status...",
   "Refresh status",
-  "Run pending",
-  "Run pending accounts for this provider",
   "Run pending or failed check-ins for enabled automations",
   "Running...",
+  "Run pending",
+  "Checked in",
+  "Already done",
+  "Pending",
+  "Need CAPTCHA",
+  "Auth cooling",
+  "Bind WeChat",
+  "No activity",
+  "Needs attention",
+  "Hide empty items",
   "Show empty items",
-  "Standalone switches",
-  "Today's check-in status",
-  "Today's check-in status / daily check-in",
-  "Trae CN",
-  "Urgent",
-  "Use the floating capsule layout — rounded floating sidebar, pill-shaped navigation, soft canvas. Turn this off to go back to the classic layout.",
-  "When a CodeBuddy 11128 (unapproved channel) hits, log one redacted shape line — counts, field names and a structural hash; never message text, tool schemas, headers or credentials. Hot-switchable, no restart needed.",
-  "Xiaohuanxiong",
-  "the account checks in; the scheduler posts the sign-in endpoint",
-  "the provider grants the points on login or through a daily activity claim",
+  "No check-in items match the current filter.",
+  "Auto ON",
+  "Auto OFF",
   "{count} disabled",
-  "{count} disabled included",
   "{count} need attention",
-  "{on} of {total} enabled",
+  "Run pending accounts for this provider",
+  "Collapse accounts",
+  "Expand accounts",
+  "Paused from inference routing, still checked in daily",
+  "Failed to load check-in status",
+  "Failed to run check-in",
+  "MiniMax Code",
+  "Trae CN",
+  "AutoClaw",
+  "Lingxi",
+  "QuWork",
+  "LobsterAI",
+  "CodeBuddy CN",
+  "CodeBuddy Intl",
+  "Meoo",
+  "Qoder",
+  "Xiaohuanxiong",
+  "CodeBuddy CN compensation",
+  // 其它公共模块（实验性签到卡、自建供应商/组合面板等）在 v1.8.7 之后新增的公共文案 key；
+  // 都不属于优化器词典，登记为公共 key。
+  "Add Model to Combo",
+  "Add Provider",
+  "Add {kind} Model",
+  "All clear",
+  "All done",
+  "All types",
+  "Already claimed today",
+  "Attention / issues",
+  "Auto grant",
+  "Auto-prefixed with \"{prefix}\".",
+  "Automatically claim Loomy 2.0 daily check-in points (checks auth/points-summary first, never blind-claims; marks need_captcha when security verification is required)",
+  "Automatically claim daily campaign credits for Qoder and Qoder CN accounts (international requires device risk identity and is limited to one claim per device per day)",
+  "CAPTCHA {count}",
+  "Capabilities",
+  "Check SenseTime Raccoon daily points status (accounts requiring slider CAPTCHA are marked need_captcha for manual completion on the connection card)",
+  "Checked in {ok} · Already {already}",
+  "Claim",
+  "Claim completed",
+  "Claim failed: {reason}",
+  "Claimed: {count}",
+  "Clear decision model (falls back to normal order)",
+  "Click to disable auto check-in",
+  "Click to enable auto check-in",
+  "Collapse",
+  "Collapse list",
+  "Combo Name",
+  "Complete CAPTCHA in ZCode client or CreditDaddy",
+  "Completed today",
+  "Completion rate {rate}%",
+  "Controlled in Standalone switches below",
+  "Cooling {count}",
+  "Copy combo name",
+  "Create Combo",
+  "Credits today",
+  "Decision",
+  "Diagnose",
+  "Diagnose Combo",
+  "Diagnose candidate filtering & routing order",
+  "Diagnosis failed",
+  "Discover and direct-claim ZCode campaign packages without CAPTCHA (covers CN and international accounts with a ZCode JWT; marks need_captcha when verification is required — finish manually in ZCode client or CreditDaddy). ZCode Free proxy lines are excluded.",
+  "Dismiss",
+  "Drag to reorder",
+  "Dry-run Router",
+  "Edit Combo",
+  "Effective order",
+  "Enter a sample user prompt to inspect routing order...",
+  "Expand list",
+  "Failed to save",
+  "Failed to save combo",
+  "Failed to update auto check-in setting",
+  "Failed to update combo strategy",
+  "Failed {count}",
+  "Filtered out",
+  "Loomy",
+  "Models",
+  "Name is required",
+  "No accounts tracked yet",
+  "No active campaigns",
+  "No decision model set — the combo falls back to the normal order",
+  "No eligible accounts",
+  "No enabled candidates remain",
+  "No issues",
+  "No models added yet",
+  "No new credits yet",
+  "No providers yet.",
+  "Only letters, numbers, -, _ and .",
+  "Only letters, numbers, -, _ and . allowed",
+  "Pending activation",
+  "Pending {count}",
+  "Pending {pending} · Failed {failed}",
+  "Pick the decision model that selects the answering member",
+  "Pick the model that fuses panel answers",
+  "Preview candidates",
+  "Progress",
+  "Rerank",
+  "Reset judge to Auto",
+  "Retry check-in",
+  "Rotate providers across requests instead of strict fallback order.",
+  "Router picked",
+  "Run campaign claim manually",
+  "Sample prompt (optional)",
+  "Select Judge Model",
+  "Shared Jina token pool (10M free starter tokens, non-commercial). Reuses jina-ai API key if configured. s.jina.ai bills min 10K tokens/query; jina-ocr-v1 bills 40x tokens (off by default, budget-capped).",
+  "Strategy",
+  "Text To Speech",
+  "Text to Image",
+  "Today's check-in status / daily check-in",
+  "Top: {name} +{amount}",
+  "Tried in order (top-down) or rotated when round-robin is on.",
+  "Verification required ({count})",
+  "View details",
+  "WeChat {count}",
+  "Web Fetch",
+  "Web Search",
+  "ZCode auto campaign claim",
+  "ZCode campaign reward",
+  "combo-disabled",
+  "conf",
+  "cooled",
+  "duplicate",
+  "fallback",
+  "fusion",
+  "global",
+  "global-disabled",
+  "next",
+  "round-robin",
+  "router",
+  "session-round-robin",
+  "{count} active channels",
+  "{time} arrives",
 ];
 
 
@@ -242,39 +350,22 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, "utf8"));
 }
 
-// 从 git 基线读取词典；tag 缺失时回退到远端分支。
-function baselineRef() {
-  for (const ref of BASELINE_REFS) {
-    try {
-      execFileSync("git", ["rev-parse", "--verify", ref], { cwd: ROOT, stdio: "ignore" });
-      return ref;
-    } catch {
-      // 继续尝试下一个基线引用。
-    }
-  }
-  throw new Error(`找不到 v1.8.7 基线引用：${BASELINE_REFS.join(", ")}`);
-}
-
-// 读取基线中的 literals 词典。
-function baselineLiterals(ref, locale) {
-  return JSON.parse(execFileSync("git", ["show", `${ref}:public/i18n/literals/${locale}.json`], { cwd: ROOT, encoding: "utf8" }));
-}
-
 describe("optimizer i18n literals baseline guard", () => {
   it("literals 相对 v1.8.7 只新增公共文案 key", () => {
-    const ref = baselineRef();
     const unexpected = [];
     for (const locale of LOCALES) {
-      const base = baselineLiterals(ref, locale);
+      const baseKeys = BASELINE_LOCALES[locale];
+      expect(Array.isArray(baseKeys), `${locale} 缺少 v1.8.7 基线`).toBe(true);
+      const base = new Set(baseKeys);
       const current = readJson(path.join(LITERALS_DIR, `${locale}.json`));
       for (const key of Object.keys(current)) {
-        if (key in base) continue;
+        if (base.has(key)) continue;
         if (!PUBLIC_LITERAL_SET.has(key)) unexpected.push(`${locale}: ${key}`);
       }
     }
     // 新增 key 必须全部来自公共模块白名单，不能出现优化器专用 key。
     expect(unexpected).toEqual([]);
-  }, 30000);
+  });
 
   it("优化器专用 key 已全部移入 optimizer 词典且不再留在 literals", () => {
     const leftInLiterals = [];

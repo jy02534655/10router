@@ -21,6 +21,7 @@ import {
   recordCheckinResults,
   localDayKey,
   beijingDayKey,
+  qoderDayKey,
 } from "../../src/sse/services/checkinStatus.js";
 
 const abs = (rel) => fileURLToPath(new URL(`../../${rel}`, import.meta.url));
@@ -32,10 +33,22 @@ describe("checkinStatus", () => {
     mockUpdateSettings.mockClear();
   });
 
-  it("covers all 11 daily items plus CodeBuddy CN compensation as standalone", () => {
+  it("covers all 12 daily items (incl. Loomy) plus standalone items", () => {
     const daily = CHECKIN_ITEMS.filter((i) => i.slice !== "standalone");
-    expect(daily).toHaveLength(11);
+    expect(daily).toHaveLength(12);
+    expect(CHECKIN_ITEMS.find((i) => i.key === "qoder")?.slice).toBe("sign-in");
+    expect(CHECKIN_ITEMS.find((i) => i.key === "qoder")?.dayKey).toBe(qoderDayKey);
+    expect(CHECKIN_ITEMS.find((i) => i.key === "xiaohuanxiong")?.slice).toBe("sign-in");
+    expect(CHECKIN_ITEMS.find((i) => i.key === "loomy")?.slice).toBe("sign-in");
+    expect(CHECKIN_ITEMS.find((i) => i.key === "meoo")?.slice).toBe("granted");
     expect(CHECKIN_ITEMS.find((i) => i.key === "codebuddy-cn-compensation")?.slice).toBe("standalone");
+  });
+
+  it("uses 10:00 UTC+8 boundary for qoderDayKey", () => {
+    // 2026-12-25 09:59 UTC+8 == 2026-12-25 01:59 UTC -> still 2026-12-24 business day
+    expect(qoderDayKey(Date.parse("2026-12-25T01:59:00Z"))).toBe("2026-12-24");
+    // 2026-12-25 10:00 UTC+8 == 2026-12-25 02:00 UTC -> flips to 2026-12-25
+    expect(qoderDayKey(Date.parse("2026-12-25T02:00:00Z"))).toBe("2026-12-25");
   });
 
   it("normalizes per-provider outcome strings to canonical dashboard statuses", () => {
@@ -126,7 +139,7 @@ describe("checkinStatus", () => {
     expect(serialized).not.toContain("SECRET_KEY_3");
     expect(serialized).not.toContain("SECRET_PSD");
 
-    expect(snap.summary.totalItems).toBe(11);
+    expect(snap.summary.totalItems).toBe(12);
     expect(snap.summary.enabledItems).toBe(4);
     expect(snap.summary.checkedIn).toBe(1);
     expect(snap.summary.already).toBe(1);
@@ -243,10 +256,12 @@ describe("Experimental page check-in status dashboard contract", () => {
     expect(CARD).toContain('const [detailsOpen, setDetailsOpen] = useState(true);');
     expect(CARD).toContain('translate("Daily sign-in")');
     expect(CARD).toContain('translate("Granted daily, nothing to press")');
-    expect(CARD).toContain('translate("Campaign reward")');
-    expect(CARD).toContain('translate("Controlled in Standalone switches below")');
-    expect(CARD).toContain('if (item.slice === "standalone" && !item.enabled && item.counts.total === 0) return false;');
-    expect(CARD).toContain('if (item.slice !== "standalone" && !showEmpty && item.counts.total === 0 && !item.enabled) return false;');
+    // Standalone campaign rewards are moved completely out of CheckinStatusCard's grid
+    // and category tabs, and rendered inline inside Standalone switches below.
+    expect(CARD).toContain('const dailyItems = allItems.filter((item) => item.slice !== "standalone");');
+    expect(CARD).toContain('const baseVisibleItems = dailyItems.filter((item) => {');
+    expect(CARD).not.toContain('id: "standalone"');
+    expect(CARD).not.toContain('translate("Controlled in Standalone switches below")');
     expect(CARD).toContain("title={desc || undefined}");
     expect(CARD).toContain('translate("No accounts tracked yet")');
     expect(CARD).toContain('const canExpand = Boolean(desc) || item.accounts.length > 0;');
@@ -255,15 +270,6 @@ describe("Experimental page check-in status dashboard contract", () => {
     expect(CARD).not.toMatch(/const isExpanded = \(item\) => \{[\s\S]{0,120}return itemHasAttention\(item\);/);
     expect(CARD).toContain("aria-expanded={open}");
     expect(CARD).toContain('{open ? "expand_less" : "expand_more"}');
-    // Standalone branch renders a read-only span, never a second toggle button.
-    const standaloneBranch = CARD.slice(
-      CARD.indexOf("isStandalone ? ("),
-      CARD.indexOf(") : (", CARD.indexOf("isStandalone ? ("))
-    );
-    expect(standaloneBranch).toContain("<span");
-    expect(standaloneBranch).not.toContain("<button");
-    expect(standaloneBranch).not.toContain("<Toggle");
-    expect(standaloneBranch).not.toContain("toggleAuto");
     // Visual language alignment with 10Router's warm palette and shared controls.
     expect(CARD).toContain('import { Button, Card, Toggle } from "@/shared/components";');
     expect(CARD).toContain("rounded-[var(--radius-pill)]");
@@ -274,5 +280,50 @@ describe("Experimental page check-in status dashboard contract", () => {
     expect(CARD).toContain("self-start");
     expect(CARD).toContain("function itemSortRank(item)");
     expect(CARD).toContain(".sort(compareCheckinItems)");
+    // Embedded standalone campaign panels live inside ExperimentalClient.js (minimalist mode)
+    expect(EXP).toContain("function StandaloneCampaignPanel(");
+    expect(EXP).toContain('onSnapshotChange={setCheckinSnapshot}');
+    expect(EXP).toContain('fetch("/api/checkin/run"');
+    expect(EXP).toContain("standaloneBySetting.get(\"codeBuddyCompensation\")");
+    expect(EXP).not.toContain("SegmentedProgressBar");
+    expect(EXP).not.toContain("AccountRow");
+    expect(EXP).not.toContain("standaloneExpanded");
+    expect(EXP).not.toContain('translate("Auto ON")');
+    expect(EXP).not.toContain('translate("Auto OFF")');
+    expect(EXP).toContain("summarizeStandaloneRunResult");
+    expect(EXP).toContain('role="status"');
+  });
+
+  it("renders a dense 4-column unified layout with provider icons, 4 KPI overview tiles, and segmented progress bars", () => {
+    expect(CARD).toContain('import ProviderIcon from "@/shared/components/ProviderIcon";');
+    expect(CARD).toContain("<ProviderIcon");
+    expect(CARD).toContain("SegmentedProgressBar");
+    expect(CARD).toContain("@min-[740px]:grid-cols-4");
+    expect(CARD).toContain("@min-[960px]:grid-cols-4");
+    expect(CARD).toContain('translate("Completed today")');
+    expect(CARD).toContain('translate("Credits today")');
+    expect(CARD).toContain('translate("Attention / issues")');
+    expect(CARD).toContain("aria-pressed={active}");
+    expect(CARD).toContain("aria-pressed={showEmpty}");
+  });
+
+  it("covers Diagnose Combo modal and standalone campaign i18n keys in both Chinese dictionaries", () => {
+    const comboSrc = read("src/app/(dashboard)/dashboard/combos/page.js");
+    const comboModalSrc = read("src/shared/components/ComboFormModal.js");
+    const mediaComboSrc = read("src/app/(dashboard)/dashboard/media-providers/combo/[id]/page.js");
+    const keys = new Set();
+    for (const src of [comboSrc, comboModalSrc, mediaComboSrc, EXP]) {
+      for (const m of src.matchAll(/translate\((?:"((?:[^"\\]|\\.)+)"|'((?:[^'\\]|\\.)+)')\)/g)) {
+        keys.add(m[1] !== undefined ? m[1].replace(/\\"/g, '"') : m[2]);
+      }
+    }
+    for (const k of ["Diagnose Combo", "Sample prompt (optional)", "Preview candidates", "Strategy", "Effective order", "Filtered out", "Claim", "fallback", "round-robin", "session-round-robin", "duplicate", "combo-disabled", "global-disabled"]) {
+      keys.add(k);
+    }
+    for (const lang of ["zh-CN", "zh-TW"]) {
+      const dict = JSON.parse(read(`public/i18n/literals/${lang}.json`));
+      const missing = [...keys].filter((k) => !Object.prototype.hasOwnProperty.call(dict, k));
+      expect(missing, `${lang} missing keys`).toEqual([]);
+    }
   });
 });

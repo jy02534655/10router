@@ -127,7 +127,7 @@
   - 旧兼容字段：`data.autoOptimizer.routerModel`
 - 写入入口：`updateSettings` 对 `settings` 表做 `INSERT ... ON CONFLICT(id) DO UPDATE`，`src/lib/db/repos/settingsRepo.js:491-515`。
 - 组合定义本身在 `combos` 表：`name TEXT UNIQUE NOT NULL`，`src/lib/db/schema.js:97-107`；判断一个值是不是组合，用 `getCombos()` 返回的 `name` 集合。
-- 运行记录里还会记录实际使用的模型：`optimizerAnalysisRecords.aiModel`（迁移 `src/lib/db/migrations/012-optimizer-analysis-records.js:29`），用于排查“这次到底是哪个模型分析的”。
+- 运行记录里还会记录实际使用的模型：`optimizerAnalysisRecords.aiModel`（迁移 `src/lib/db/migrations/013-optimizer-analysis-records.js:29`），用于排查“这次到底是哪个模型分析的”。
 
 ---
 

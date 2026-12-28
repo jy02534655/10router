@@ -1441,6 +1441,25 @@ exports[`GOLDEN buildHeaders (default executor providers) > loomy → headers (a
 }
 `;
 
+exports[`GOLDEN buildHeaders (default executor providers) > martllm → headers (apiKey / oauth) 1`] = `
+{
+  "apiKey": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+  "nonStream": {
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+  "oauth": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+}
+`;
+
 exports[`GOLDEN buildHeaders (default executor providers) > meoo → headers (apiKey / oauth) 1`] = `
 {
   "apiKey": {
@@ -2416,6 +2435,28 @@ exports[`GOLDEN buildHeaders (default executor providers) > trae-free → header
 }
 `;
 
+exports[`GOLDEN buildHeaders (default executor providers) > trustedrouter → headers (apiKey / oauth) 1`] = `
+{
+  "apiKey": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+    "X-Title": "10Router",
+  },
+  "nonStream": {
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+    "X-Title": "10Router",
+  },
+  "oauth": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+    "X-Title": "10Router",
+  },
+}
+`;
+
 exports[`GOLDEN buildHeaders (default executor providers) > uc-web → headers (apiKey / oauth) 1`] = `
 {
   "apiKey": {
@@ -2580,56 +2621,6 @@ exports[`GOLDEN buildHeaders (default executor providers) > xiaomi-mimo → head
     "Accept": "text/event-stream",
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
-  },
-}
-`;
-
-exports[`GOLDEN buildHeaders (default executor providers) > zcode-cn → headers (apiKey / oauth) 1`] = `
-{
-  "apiKey": {
-    "Accept": "text/event-stream",
-    "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14",
-    "Anthropic-Version": "2023-06-01",
-    "Authorization": "Bearer <TOK>",
-    "Content-Type": "application/json",
-    "User-Agent": "ZCode/unknown",
-  },
-  "nonStream": {
-    "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14",
-    "Anthropic-Version": "2023-06-01",
-    "Authorization": "Bearer <TOK>",
-    "Content-Type": "application/json",
-    "User-Agent": "ZCode/unknown",
-  },
-  "oauth": {
-    "Accept": "text/event-stream",
-    "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14",
-    "Anthropic-Version": "2023-06-01",
-    "Authorization": "Bearer <TOK>",
-    "Content-Type": "application/json",
-    "User-Agent": "ZCode/unknown",
-  },
-}
-`;
-
-exports[`GOLDEN buildHeaders (default executor providers) > zcode-free → headers (apiKey / oauth) 1`] = `
-{
-  "apiKey": {
-    "Accept": "text/event-stream",
-    "Content-Type": "application/json",
-    "anthropic-version": "2023-06-01",
-    "x-api-key": undefined,
-  },
-  "nonStream": {
-    "Content-Type": "application/json",
-    "anthropic-version": "2023-06-01",
-    "x-api-key": undefined,
-  },
-  "oauth": {
-    "Accept": "text/event-stream",
-    "Content-Type": "application/json",
-    "anthropic-version": "2023-06-01",
-    "x-api-key": undefined,
   },
 }
 `;
@@ -3104,6 +3095,13 @@ exports[`GOLDEN buildUrl (default executor providers) > loomy → url (stream + 
 }
 `;
 
+exports[`GOLDEN buildUrl (default executor providers) > martllm → url (stream + non-stream) 1`] = `
+{
+  "nonStream": "https://api.martllm.com/v1/chat/completions",
+  "stream": "https://api.martllm.com/v1/chat/completions",
+}
+`;
+
 exports[`GOLDEN buildUrl (default executor providers) > meoo → url (stream + non-stream) 1`] = `
 {
   "nonStream": "https://api.meoo.host/meoo-ai/compatible-mode/v1/chat/completions",
@@ -3433,6 +3431,13 @@ exports[`GOLDEN buildUrl (default executor providers) > trae-free → url (strea
 }
 `;
 
+exports[`GOLDEN buildUrl (default executor providers) > trustedrouter → url (stream + non-stream) 1`] = `
+{
+  "nonStream": "https://api.trustedrouter.com/v1/chat/completions",
+  "stream": "https://api.trustedrouter.com/v1/chat/completions",
+}
+`;
+
 exports[`GOLDEN buildUrl (default executor providers) > uc-web → url (stream + non-stream) 1`] = `
 {
   "nonStream": "https://internal.chatuncensored.ai",
@@ -3486,20 +3491,6 @@ exports[`GOLDEN buildUrl (default executor providers) > xiaomi-mimo → url (str
 {
   "nonStream": "https://api.xiaomimimo.com/v1/chat/completions",
   "stream": "https://api.xiaomimimo.com/v1/chat/completions",
-}
-`;
-
-exports[`GOLDEN buildUrl (default executor providers) > zcode-cn → url (stream + non-stream) 1`] = `
-{
-  "nonStream": "https://zcode.z.ai/api/v1/zcode-plan/anthropic/v1/messages",
-  "stream": "https://zcode.z.ai/api/v1/zcode-plan/anthropic/v1/messages",
-}
-`;
-
-exports[`GOLDEN buildUrl (default executor providers) > zcode-free → url (stream + non-stream) 1`] = `
-{
-  "nonStream": "http://127.0.0.1:47860/gateway/zcode/v1/messages",
-  "stream": "http://127.0.0.1:47860/gateway/zcode/v1/messages",
 }
 `;
 

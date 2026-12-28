@@ -181,7 +181,7 @@
 **涉及文件**
 
 - 新增：`src/lib/optimizer/analysisRecordRepository.js`、`src/app/api/optimizer/analysis-records/route.js`
-- 修改：`src/lib/db/schema.js`、`src/lib/db/migrations/012-optimizer-analysis-records.js`、`src/lib/db/migrations/index.js`、`src/lib/db/index.js`、`src/lib/optimizer/realtimeRuleParser.js`、`src/lib/optimizer/coldStartJob.js`、`src/app/(dashboard)/dashboard/optimizer/rules/RuleEngineClient.js`、`public/i18n/optimizer/{zh-CN,zh-TW,ja}.json`
+- 修改：`src/lib/db/schema.js`、`src/lib/db/migrations/013-optimizer-analysis-records.js`、`src/lib/db/migrations/index.js`、`src/lib/db/index.js`、`src/lib/optimizer/realtimeRuleParser.js`、`src/lib/optimizer/coldStartJob.js`、`src/app/(dashboard)/dashboard/optimizer/rules/RuleEngineClient.js`、`public/i18n/optimizer/{zh-CN,zh-TW,ja}.json`
 - 测试：`tests/unit/optimizer-analysis-records.test.js`
 
 ## 4. 提交与验收节奏

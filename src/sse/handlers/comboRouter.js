@@ -26,16 +26,16 @@ import * as log from "../utils/logger.js";
 
 // 决策模式：决策模型不稳定时不应停留在请求关键路径上（4028 突发保护问题的
 // 结构根因——决策调用是每个请求多出的一次上游调用，且自身无冷却感知）。
-//   "cached_decision"（默认）：决策结果缓存延迟生效，当前请求不等实时决策；
-//   "sync_gated"：同步决策 + 三重刹车（并发闸门 / 冷却感知 / 失败分类日志）；
-//   "health_rank"：完全不调用决策模型，仅健康/冷却排序；
-//   "off"：原始 fallback。
-// 环境变量 COMBO_ROUTER_DECISION_MODE 覆盖，非法值回退默认。
+//   "off"（默认）：原始 fallback，保持既有用户行为不变；
+//   "cached_decision"（需显式开启）：决策结果缓存延迟生效，当前请求不等实时决策；
+//   "sync_gated"（需显式开启）：同步决策 + 三重刹车（并发闸门 / 冷却感知 / 失败分类日志）；
+//   "health_rank"（需显式开启）：完全不调用决策模型，仅健康/冷却排序。
+// 环境变量 COMBO_ROUTER_DECISION_MODE 覆盖，非法值回退默认 off。
 const DECISION_MODE = (() => {
   // 读取环境变量并清理。
   const raw = String(process.env.COMBO_ROUTER_DECISION_MODE || "").trim().toLowerCase();
   // 只在四个已知模式中选择。
-  return ["cached_decision", "sync_gated", "health_rank", "off"].includes(raw) ? raw : "cached_decision";
+  return ["cached_decision", "sync_gated", "health_rank", "off"].includes(raw) ? raw : "off";
 })();
 
 // 读取当前决策模式，供宿主层分发。
@@ -548,7 +548,7 @@ function routeWithSyncDecision(opts) {
   });
 }
 
-// cached_decision 模式（默认）：决策结果用上次的（经健康表过滤），
+// cached_decision 模式（需显式开启）：决策结果用上次的（经健康表过滤），
 // 当前请求不等实时决策；未命中时本次走健康排序，后台异步刷新缓存。
 function routeWithCachedDecision(opts) {
   // 读取有效性过滤后的缓存决策。
@@ -571,7 +571,7 @@ function routeWithCachedDecision(opts) {
   });
 }
 
-// 四模式主入口：DECISION_MODE 决定当前请求走哪条决策路径。
+// 四模式主入口：DECISION_MODE 决定当前请求走哪条决策路径；默认 off 走原始 fallback。
 // 所有路径都是 advisory：失败一律降级为 fallback 顺序，绝不阻塞主路。
 // 返回值统一附带 source（cache_hit / cache_miss / sync_gated / degraded / health_rank / off）
 // 与 elapsedMs（决策耗时），供日志区分来源并从首字节预算中扣除。
@@ -606,12 +606,12 @@ export function routeComboRequest(opts) {
         // 返回健康排序。
         pending = Promise.resolve({ picked: null, degradedReason: "health_rank", ordered: rankCandidatesByHealth(opts.optimizedModels, opts), source: "health_rank" });
         break;
-      // cached_decision（默认）：缓存决策 + 后台刷新。
+      // cached_decision：缓存决策 + 后台刷新（需显式开启）。
       case "cached_decision":
         // 走缓存决策路径。
         pending = routeWithCachedDecision(opts);
         break;
-      // sync_gated：同步决策 + 三重刹车（回退路径）。
+      // sync_gated：同步决策 + 三重刹车（需显式开启）。
       default:
         // 走同步决策路径。
         pending = routeWithSyncDecision(opts);

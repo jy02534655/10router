@@ -61,7 +61,7 @@
 
 - 分析记录表 `optimizerAnalysisRecords` 已有：
   `aiModel`（实际命中模型）、`promptTokens`、`completionTokens`、`durationMs`、`result`、`reason`。
-  `src/lib/db/schema.js:388-413`、迁移 `src/lib/db/migrations/012-optimizer-analysis-records.js:10-34`。
+  `src/lib/db/schema.js:388-413`、迁移 `src/lib/db/migrations/013-optimizer-analysis-records.js:10-34`。
 - 实时解析已把 `aiModel` 和 usage 写入记录：
   `src/lib/optimizer/realtimeRuleParser.js:230-232`。
 - 冷启动/历史分析也写同样字段：

@@ -125,6 +125,27 @@ function openAIThinkingDisplay(body) {
   return undefined;
 }
 
+/**
+ * Provider-level "Thinking: X" picker (settings.providerThinking): a DEFAULT,
+ * filled in only when the request carries no thinking intent of its own.
+ *
+ * The guard must be shape-agnostic — a client states its level as
+ * `reasoning_effort`, Responses `reasoning.effort`, Claude `thinking` /
+ * `output_config.effort`, Gemini `thinkingConfig` or Qwen `enable_thinking`.
+ * Checking `body.reasoning_effort` alone let the picker replace whatever those
+ * other shapes asked for, and switched an explicit OFF back on (#231).
+ * Priority on the wire: "model(level)" suffix > client's own intent > this
+ * picker > upstream default.
+ */
+export function applyProviderThinkingDefault(body, providerThinking) {
+  const mode = providerThinking?.mode;
+  if (!body || typeof body !== "object" || !mode || mode === "auto") return body;
+  if (extractThinking(body)) return body;
+  if (mode === "on") return { ...body, thinking: { type: "enabled", budget_tokens: 10000 } };
+  if (mode === "off") return { ...body, thinking: { type: "disabled" } };
+  return { ...body, reasoning_effort: mode };
+}
+
 const NATIVE_ONLY_FORMATS = new Set(["gemini-level", "gemini-budget", "claude-budget", "claude-adaptive", "kiro"]);
 
 // Dialects whose ONLY thinking output is the OpenAI-style `reasoning_effort`
@@ -233,6 +254,19 @@ function normalizeOpenAILevel(level, supportedLevels) {
   if (supportedLevels?.includes(level)) return level;
   if (level === "ultra" && supportedLevels?.includes("max")) return "max";
   return "xhigh";
+}
+
+// Whether this transport wants to see reasoning_effort "auto" itself. The OpenAI
+// wire has no such enum value (Chat and Responses both document
+// none/minimal/low/medium/high/xhigh/max) and strict upstreams such as OpenRouter
+// answer it with 400, so by default applyFormat leaves the field out and the
+// upstream default applies. A provider whose executor consumes "auto" opts in with
+// `autoEffortPassthrough: true` on its transport (codebuddy maps it to high for
+// DeepSeek, behind its 11155 guard) — same lookup order as resolveFormat.
+function passesAutoEffort(provider, targetFormat) {
+  if (!provider) return false;
+  const transport = PROVIDERS[provider]?.transports?.find((t) => t.format === targetFormat);
+  return transport?.autoEffortPassthrough === true || PROVIDERS[provider]?.autoEffortPassthrough === true;
 }
 
 function toGeminiThinkingLevel(cfg) {
@@ -347,10 +381,9 @@ function applyFormat(fmt, body, cfg, caps, supportedLevels, targetFormat = null,
       };
       if (none && canDisable) { setEffort("none"); break; }
       const level = toLevel(eff);
-      // "auto" 不是 OpenAI reasoning_effort 的有效枚举（Chat/Responses 均为
-      // minimal/low/medium/high/xhigh/max）：mode=auto 时省略该字段让上游走默认，
-      // 否则会被 openrouter/z-ai/glm-5.3:free 等上游以 400 "invalid option" 拒绝。
-      if (level && level !== "auto") setEffort(normalizeOpenAILevel(level, supportedLevels));
+      // "auto" is not an enum value here — omit it unless the transport opted in.
+      if (level === "auto" && !passesAutoEffort(provider, targetFormat)) break;
+      if (level) setEffort(normalizeOpenAILevel(level, supportedLevels));
       break;
     }
     case "claude-adaptive": {

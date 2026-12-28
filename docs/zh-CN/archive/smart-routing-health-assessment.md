@@ -93,7 +93,7 @@
 | `src/lib/optimizer/` | 20（全部新增） | 分析器、探针、组合生成、日志解析、脱敏、评估任务… |
 | `src/app/api/optimizer/` | 15 | actions / analyze / assessments / evaluate / generate / history / issues / logs/import / rate-limits / runs(+cancel,resume,undo,id) / route |
 | `src/sse/` | 6 | `handlers/chat.js` +106/−27、`handlers/comboRouter.js`、`services/auth.js` +55、`optimizerRuntime.js` +302、`optimizerInternal.js` +141、`optimizerScheduler.js` +113 |
-| `src/lib/db/` | 8 | `repos/optimizerRepo.js` +498、`settingsRepo.js` +328/−1、`schema.js` +70、`migrations/010-optimizer.js` +63、`index.js` +82、`combosRepo.js` +26/−3 |
+| `src/lib/db/` | 8 | `repos/optimizerRepo.js` +498、`settingsRepo.js` +328/−1、`schema.js` +70、`migrations/011-optimizer.js` +63、`index.js` +82、`combosRepo.js` +26/−3 |
 | `src/app/(dashboard)` | 3 | `optimizer/OptimizerClient.js` +4240、`optimizer/page.js`、`console-log/ConsoleLogClient.js`（主线，不属本模块） |
 | 其它 | 10 | 预算/事件/用量等胶水 |
 

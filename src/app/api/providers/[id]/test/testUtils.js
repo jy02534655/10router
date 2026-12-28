@@ -1632,6 +1632,16 @@ export async function testApiKeyConnection(connection, effectiveProxy = null, op
         const res = await fetchWithConnectionProxy("https://api.hopscotchlabs.ai/v1/models", { headers: { Authorization: `Bearer ${connection.apiKey}` } }, effectiveProxy);
         return { valid: res.ok, error: res.ok ? null : "Invalid API key" };
       }
+      case "trustedrouter": {
+        // /v1/models is public, so check the credential against /v1/key (401 without a valid key).
+        const res = await fetchWithConnectionProxy("https://api.trustedrouter.com/v1/key", { headers: { Authorization: `Bearer ${connection.apiKey}` } }, effectiveProxy);
+        return { valid: res.ok, error: res.ok ? null : "Invalid API key" };
+      }
+      case "martllm": {
+        // /v1/models is public, so the keyed balance endpoint proves the credential (401 on a bad key).
+        const res = await fetchWithConnectionProxy("https://api.martllm.com/v1/balance", { headers: { Authorization: `Bearer ${connection.apiKey}` } }, effectiveProxy);
+        return { valid: res.ok, error: res.ok ? null : "Invalid API key" };
+      }
       case "hyperbolic": {
         const res = await fetchWithConnectionProxy("https://api.hyperbolic.xyz/v1/models", { headers: { Authorization: `Bearer ${connection.apiKey}` } }, effectiveProxy);
         return { valid: res.ok, error: res.ok ? null : "Invalid API key" };

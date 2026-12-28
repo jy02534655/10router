@@ -7,23 +7,10 @@ import { createOptimizerRun, updateOptimizerRun, pruneOptimizerRuns } from "@/li
 import { buildModelsList } from "@/app/api/v1/models/route.js";
 import { getDisabledModels } from "@/lib/disabledModelsDb.js";
 import { generateComboPreview } from "@/lib/optimizer/comboGenerator.js";
-import { resolveSortValue, sortModelIdsByProviderAndSortValue } from "@/lib/optimizer/comboSort.js";
+import { resolveSortValue, sortModelIdsBySortValue } from "@/lib/optimizer/comboSort.js";
 // 繁忙度慢变量：组合生成按繁忙度降权，把经常限流的模型后置。
 import { buildBusynessMap } from "@/lib/optimizer/modelBusyness.js";
 import { resetComboRotation } from "open-sse/services/combo.js";
-import { normalizeOptimizerAssessments } from "@/lib/optimizer/providerModelId.js";
-
-// 读取当前自定义节点；失败返回 null，保留全部原始评估，不清理孤立记录。
-async function loadProviderNodes() {
-  try {
-    const db = await import("@/lib/db/index.js");
-    if (typeof db.getProviderNodes !== "function") return null;
-    const nodes = await db.getProviderNodes();
-    return Array.isArray(nodes) ? nodes : null;
-  } catch {
-    return null;
-  }
-}
 
 // 构造当前可路由模型目录及能力映射，键为完整模型名。
 async function buildCatalog() {
@@ -72,15 +59,12 @@ export async function POST(request) {
   // 解析请求体。
   const body = await request.json().catch(() => ({}));
   // 读取现有组合、评估、设置和手动禁用状态。
-  const [combos, rawAssessments, settingsRow, disabled, nodes] = await Promise.all([
+  const [combos, assessments, settingsRow, disabled] = await Promise.all([
     getCombos(),
     getLatestOptimizerAssessments(),
     getSettings(),
     getDisabledModels().catch(() => ({})),
-    loadProviderNodes(),
   ]);
-  // 生成能力匹配与评分读取统一使用公开前缀 ID，折叠内部 UUID 与公开前缀的重复记录。
-  const assessments = normalizeOptimizerAssessments(rawAssessments, nodes, { fold: true, dropOrphanNodes: true });
   // 优化器设置。
   const settings = settingsRow.autoOptimizer;
   // 读取当前可路由目录和能力。
@@ -192,13 +176,8 @@ export async function POST(request) {
   const requestedSortValues = body.sortValues && typeof body.sortValues === "object" && !Array.isArray(body.sortValues) ? body.sortValues : {};
   // 预览行和候选 ID 共用的最终排序值映射。
   const sortValueMap = Object.fromEntries((preview.reasons || []).map((reason) => [reason.model, resolveSortValue(reason, requestedSortValues)]));
-  // 供应商排序值：优先使用请求体（含预览临时草稿），其次已保存设置；未配置供应商按字典序兜底。
-  const requestedProviderOrder = body.providerOrder && typeof body.providerOrder === "object" && !Array.isArray(body.providerOrder)
-    ? body.providerOrder
-    : (settings.providerOrder || {});
-  // 最终保存顺序与预览分组一致：先按供应商排序值分组（小=优先），组内按排序值从小到大（低分在前），
-  // 无分哨兵排最后；同分保持预览中的原始顺序。
-  const orderedModels = sortModelIdsByProviderAndSortValue(preview.models, sortValueMap, requestedProviderOrder);
+  // 最终保存顺序与预览一致：排序值从小到大（小=优先 → 低分模型在前），无分哨兵排最后；同分保持预览中的原始顺序。
+  const orderedModels = sortModelIdsBySortValue(preview.models, sortValueMap);
   // 创建新组合时重名必须拒绝，绝不覆盖。
   if (body.mode === "create") {
     if (preview.nameError) return NextResponse.json({ error: preview.nameError, preview }, { status: 409 });

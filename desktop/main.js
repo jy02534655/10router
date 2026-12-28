@@ -797,27 +797,22 @@ function readCliTokenForReport() {
 // 关窗时收割该持久分区的全量 cookie(不过滤 URL——带 Path 域的会话 cookie 按 URL
 // 过滤会丢),带 slot 上报 /api/cookie-sites/<site>(POST=capture)。持久分区不擦存储
 // (复用登录态正是其意义);由面板「清除会话」显式抹除。
-async function harvestCookieSiteSession(ses, siteId, slot, captureId) {
+async function harvestCookieSiteSession(ses, siteId, slot) {
     let all = [];
     try { all = await ses.cookies.get({}); } catch { /* 分区已随窗销毁 */ }
     const cookie = serializeSessionCookies(all);
     if (!cookie) return { ok: false, error: 'empty' };
-    const endpoint = `${BASE_URL}/api/cookie-sites/${encodeURIComponent(siteId)}`;
     const token = readCliTokenForReport();
     try {
-        const r = await net.fetch(endpoint, {
+        const r = await net.fetch(`${BASE_URL}/api/cookie-sites/${encodeURIComponent(siteId)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...(token ? { 'x-10r-cli-token': token } : {}) },
-            body: JSON.stringify({ cookie, slot, ...(captureId ? { captureId } : {}) }),
+            body: JSON.stringify({ cookie, slot }),
+            // 大 cookie 分区 / 慢盘下 serialize + 上报可能超 10s，留 15s 余量。
             signal: AbortSignal.timeout(15000),
         });
         const detail = await r.json().catch(() => ({}));
-        return {
-            ok: r.ok,
-            status: r.status,
-            captureId: detail.captureId || captureId || '',
-            error: detail.error || (r.ok ? '' : `HTTP ${r.status}`),
-        };
+        return { ok: r.ok, status: r.status, error: detail.error || (r.ok ? '' : `HTTP ${r.status}`) };
     } catch (e) {
         return { ok: false, error: e?.cause?.code || e?.message || String(e) };
     }
@@ -826,7 +821,7 @@ async function harvestCookieSiteSession(ses, siteId, slot, captureId) {
 // 打开站点登录窗(会话池入口):persistKey → 持久分区复用登录态;slot 计标题。
 // 与 attachWindowOpenRouting 的一次性授权窗区分:那是仪表盘 window.open 的跨域兜底,
 // 本窗由「会话池 / 登录」显式打开,可重复使用。
-function openSiteLoginWindow(site, slot, captureId) {
+function openSiteLoginWindow(site, slot) {
     const persistKey = cookieSitePersistKey(site.id, slot);
     const n = cookieSiteSlotOf(persistKey);
     const ses = session.fromPartition('persist:' + persistKey);
@@ -856,13 +851,10 @@ function openSiteLoginWindow(site, slot, captureId) {
         // 注册站点:收割上报(落连接行,面板可见)。通用网址:不 harvest——
         // 持久分区自存 Cookie,同槽再开直接复用登录态。
         if (!site.provider) return;
-        harvestCookieSiteSession(ses, site.id, n, captureId).then((res) => {
+        harvestCookieSiteSession(ses, site.id, n).then((res) => {
             try {
                 if (win && !win.isDestroyed()) {
-                    win.webContents.send('cookie-site:captured', {
-                        site: site.id, slot: n, ok: res.ok, captureId: res.captureId || captureId || '',
-                        error: res.error || '',
-                    });
+                    win.webContents.send('cookie-site:captured', { site: site.id, slot: n, ok: res.ok, error: res.error || '' });
                 }
             } catch { /* 主窗已关 */ }
             notify(tr('sessionPool.open'), tr(res.ok ? 'sessionPool.captured' : 'sessionPool.captureFailed', { name: site.name, n }));
@@ -1916,10 +1908,10 @@ ipcMain.on('site-pick', (e, pick) => {
     if (sitePromptWin && !sitePromptWin.isDestroyed()) sitePromptWin.close();
     openSiteLoginWindow(site, pick?.slot || 1);
 });
-ipcMain.handle('session-pool:login', (e, siteId, slot, captureId) => {
+ipcMain.handle('session-pool:login', (e, siteId, slot) => {
     const site = SHELL_COOKIE_SITES.find((s) => s.id === siteId);
     if (!site) return { ok: false, error: 'unknown site' };
-    openSiteLoginWindow(site, slot, captureId);
+    openSiteLoginWindow(site, slot);
     return { ok: true, site: siteId, slot: Math.min(Math.max(Number(slot) || 1, 1), SESSION_POOL_SLOTS) };
 });
 

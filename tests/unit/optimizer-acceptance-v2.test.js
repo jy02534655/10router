@@ -53,7 +53,8 @@ afterEach(async () => {
   } catch {}
   delete global._dbAdapter;
   delete global._optimizerRuntimeState;
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  // Windows 上文件仍被占用时重试几次，避免 rmSync 报 EPERM 假失败。
+  try { fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
   if (originalDataDir === undefined) delete process.env.DATA_DIR;
   else process.env.DATA_DIR = originalDataDir;
 });
