@@ -1,38 +1,43 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, ConfirmModal, Input, SegmentedControl } from "@/shared/components";
+import { Button, Card, ConfirmModal, Input, Toggle } from "@/shared/components";
 import { onLocaleChange, translate } from "@/i18n/runtime";
 import { SUPABASE_TABLE_SQL } from "@/lib/cloudBackup/constants.js";
 
-// 云端备份：把整库配置快照（与「下载备份」同源）分片上传到自建云端。
-// 独立于设置页的模块：provider 配置 / 立即备份 / 从云端恢复 / 备份记录 / 定时。
-const PROVIDER_OPTIONS = [
-  { value: "turso", label: "Turso", icon: "database" },
-  { value: "cloudflare", label: "Cloudflare D1", icon: "cloud" },
-  { value: "supabase", label: "Supabase", icon: "bolt" },
-];
+// 云端备份：三个云端可各自独立启用、独立配置与定时，备份同一份整库配置快照
+// （与「下载备份」同源），恢复时选择来源云端。
+const PROVIDER_ORDER = ["turso", "cloudflare", "supabase"];
 
-const PROVIDER_FIELDS = {
-  turso: [
-    { key: "tursoUrl", label: "Database URL", placeholder: "libsql://your-db.turso.io" },
-    { key: "token", label: "Auth Token", placeholder: "eyJ...", secret: true },
-  ],
-  cloudflare: [
-    { key: "accountId", label: "Account ID", placeholder: "Cloudflare Account ID" },
-    { key: "databaseId", label: "Database ID", placeholder: "D1 Database ID" },
-    { key: "apiToken", label: "API Token", placeholder: "D1 编辑权限的 API Token", secret: true },
-  ],
-  supabase: [
-    { key: "supabaseUrl", label: "Project URL", placeholder: "https://xxxxx.supabase.co" },
-    { key: "apiKey", label: "API Key (service_role)", placeholder: "sb_secret_... / service_role key", secret: true },
-  ],
-};
-
-const PROVIDER_HELP = {
-  turso: "Uses Turso's SQL over HTTP API; the sync_blob table is created automatically.",
-  cloudflare: "Reads and writes through the Cloudflare D1 REST API; the sync_blob table is created automatically (apiToken needs D1 edit permission).",
-  supabase: "Create the table in Supabase SQL Editor first. Backups contain plaintext credentials — use the service_role / secret key and never expose sync_blob to anon.",
+const PROVIDER_META = {
+  turso: {
+    label: "Turso",
+    icon: "database",
+    help: "Uses Turso's SQL over HTTP API; the sync_blob table is created automatically.",
+    fields: [
+      { key: "tursoUrl", label: "Database URL", placeholder: "libsql://your-db.turso.io" },
+      { key: "token", label: "Auth Token", placeholder: "eyJ...", secret: true },
+    ],
+  },
+  cloudflare: {
+    label: "Cloudflare D1",
+    icon: "cloud",
+    help: "Reads and writes through the Cloudflare D1 REST API; the sync_blob table is created automatically (apiToken needs D1 edit permission).",
+    fields: [
+      { key: "accountId", label: "Account ID", placeholder: "Cloudflare Account ID" },
+      { key: "databaseId", label: "Database ID", placeholder: "D1 Database ID" },
+      { key: "apiToken", label: "API Token", placeholder: "D1 编辑权限的 API Token", secret: true },
+    ],
+  },
+  supabase: {
+    label: "Supabase",
+    icon: "bolt",
+    help: "Create the table in Supabase SQL Editor first. Backups contain plaintext credentials — use the service_role / secret key and never expose sync_blob to anon.",
+    fields: [
+      { key: "supabaseUrl", label: "Project URL", placeholder: "https://xxxxx.supabase.co" },
+      { key: "apiKey", label: "API Key (service_role)", placeholder: "sb_secret_... / service_role key", secret: true },
+    ],
+  },
 };
 
 function formatBytes(bytes) {
@@ -52,32 +57,40 @@ function formatTime(iso) {
   }
 }
 
-function buildFormFromState(data) {
-  const provider = data?.provider || "turso";
-  const config = data?.config || {};
+function buildForms(providers = []) {
+  const byName = new Map(providers.map((p) => [p.provider, p]));
   const next = {};
-  for (const field of PROVIDER_FIELDS[provider] || []) {
-    // 密钥回显为 ***，输入框留空表示不修改已保存密钥。
-    next[field.key] = field.secret && config[field.key] === "***" ? "" : (config[field.key] || "");
+  for (const name of PROVIDER_ORDER) {
+    const st = byName.get(name);
+    const config = st?.config || {};
+    const fields = {};
+    for (const field of PROVIDER_META[name].fields) {
+      // 密钥回显为 ***，输入框留空表示不修改已保存密钥。
+      fields[field.key] = field.secret && config[field.key] === "***" ? "" : (config[field.key] || "");
+    }
+    next[name] = {
+      enabled: Boolean(st?.enabled),
+      configured: Boolean(st?.config && Object.keys(st.config).length > 0),
+      config: fields,
+      intervalMin: st?.interval_min ?? "",
+      last_backup_at: st?.last_backup_at || null,
+      last_status: st?.last_status || "",
+      last_error: st?.last_error || "",
+    };
   }
-  return {
-    provider,
-    config: next,
-    intervalMin: data?.interval_min ?? "",
-  };
+  return next;
 }
 
 export default function CloudBackupClient() {
-  const [stateData, setStateData] = useState(null);
-  const [form, setForm] = useState({ provider: "turso", config: {}, intervalMin: "" });
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [forms, setForms] = useState(() => buildForms([]));
   const [running, setRunning] = useState(false);
+  const [savingProvider, setSavingProvider] = useState("");
+  const [restoringProvider, setRestoringProvider] = useState("");
   const [restoring, setRestoring] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [status, setStatus] = useState({ type: "", message: "" });
   const [logs, setLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
+  const [remoteRunning, setRemoteRunning] = useState(false);
   const [, setLocaleTick] = useState(0);
 
   useEffect(() => onLocaleChange(() => setLocaleTick((v) => v + 1)), []);
@@ -85,7 +98,7 @@ export default function CloudBackupClient() {
   const loadLogs = useCallback(async () => {
     setLogsLoading(true);
     try {
-      const res = await fetch("/api/cloud-backup/log?limit=20");
+      const res = await fetch("/api/cloud-backup/log?limit=30");
       const data = await res.json().catch(() => ({}));
       if (res.ok) setLogs(Array.isArray(data.logs) ? data.logs : []);
     } catch { /* 记录加载失败不影响主流程 */ } finally {
@@ -93,18 +106,17 @@ export default function CloudBackupClient() {
     }
   }, []);
 
-  const loadState = useCallback(async () => {
-    setLoading(true);
+  const loadState = useCallback(async (showError = true) => {
     try {
       const res = await fetch("/api/cloud-backup");
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to load cloud backup state");
-      setStateData(data);
-      setForm(buildFormFromState(data));
+      setForms(buildForms(data.providers || []));
+      setRemoteRunning(Boolean(data.running));
+      return data;
     } catch (err) {
-      setStatus({ type: "error", message: err.message || "Failed to load cloud backup state" });
-    } finally {
-      setLoading(false);
+      if (showError) setStatus({ type: "error", message: err.message || "Failed to load cloud backup state" });
+      return null;
     }
   }, []);
 
@@ -114,69 +126,87 @@ export default function CloudBackupClient() {
     loadLogs();
   }, [loadState, loadLogs]);
 
-  const activeProvider = form.provider || "turso";
-  const fields = PROVIDER_FIELDS[activeProvider] || [];
-  const savedConfig = stateData?.config || {};
-
-  const setField = (key, value) => {
-    setForm((prev) => ({ ...prev, config: { ...prev.config, [key]: value } }));
+  const updateForm = (provider, patch) => {
+    setForms((prev) => ({ ...prev, [provider]: { ...prev[provider], ...patch } }));
   };
 
-  const switchProvider = (value) => {
-    setForm((prev) => {
-      const next = {};
-      for (const field of PROVIDER_FIELDS[value] || []) {
-        next[field.key] = prev.provider === value
-          ? (prev.config[field.key] || "")
-          : (field.secret && savedConfig[field.key] === "***" ? "" : (savedConfig[field.key] || ""));
-      }
-      return { ...prev, provider: value, config: next };
-    });
-    setStatus({ type: "", message: "" });
+  const updateField = (provider, key, value) => {
+    setForms((prev) => ({
+      ...prev,
+      [provider]: {
+        ...prev[provider],
+        config: { ...prev[provider].config, [key]: value },
+      },
+    }));
   };
 
-  const handleSave = async () => {
-    setSaving(true);
+  const saveProvider = async (provider, overrides = {}) => {
+    const form = { ...forms[provider], ...overrides };
+    setSavingProvider(provider);
     setStatus({ type: "", message: "" });
     try {
       const res = await fetch("/api/cloud-backup", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          provider: form.provider,
+          provider,
           config: form.config,
+          enabled: form.enabled,
           intervalMin: form.intervalMin === "" ? null : Number(form.intervalMin),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to save cloud backup config");
-      setStateData(data);
-      setForm(buildFormFromState(data));
+      setForms(buildForms(data.providers || []));
       setStatus({ type: "success", message: translate("Cloud backup settings saved") });
+      return true;
     } catch (err) {
       setStatus({ type: "error", message: err.message || "Failed to save cloud backup config" });
+      return false;
     } finally {
-      setSaving(false);
+      setSavingProvider("");
     }
   };
 
-  const handleRun = async () => {
+  const handleRemove = async (provider) => {
+    setSavingProvider(provider);
+    setStatus({ type: "", message: "" });
+    try {
+      const res = await fetch(`/api/cloud-backup?provider=${encodeURIComponent(provider)}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to remove cloud backup config");
+      setForms(buildForms(data.providers || []));
+    } catch (err) {
+      setStatus({ type: "error", message: err.message || "Failed to remove cloud backup config" });
+    } finally {
+      setSavingProvider("");
+    }
+  };
+
+  const handleRun = async (provider = "") => {
     setRunning(true);
     setStatus({ type: "", message: "" });
     try {
-      const res = await fetch("/api/cloud-backup/run", { method: "POST" });
+      const res = await fetch("/api/cloud-backup/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(provider ? { provider } : {}),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to run cloud backup");
-      const summary = `${translate("Cloud backup completed")} · ${formatBytes(data.size_bytes)} · ${data.chunks} ${translate("chunk(s)")} · ${data.duration_ms} ms`;
+      const results = Array.isArray(data.results) ? data.results : [];
+      const lines = results.map((r) => {
+        const label = PROVIDER_META[r.provider]?.label || r.provider;
+        return r.ok
+          ? `${label}: ${formatBytes(r.size_bytes)} · ${r.chunks} ${translate("chunk(s)")} · ${r.duration_ms} ms`
+          : `${label}: ${r.error || translate("Failed")}`;
+      });
+      let message = `${translate("Cloud backup completed")} · ${lines.join(" | ")}`;
       if (data.credential_errors > 0) {
-        setStatus({
-          type: "error",
-          message: `${summary} — ${translate("Some connections could not be decrypted; their credentials were uploaded as ciphertext.")} (${data.credential_errors})`,
-        });
-      } else {
-        setStatus({ type: "success", message: summary });
+        message += ` — ${translate("Some connections could not be decrypted; their credentials were uploaded as ciphertext.")} (${data.credential_errors})`;
       }
-      await loadState();
+      setStatus({ type: data.success ? "success" : "error", message });
+      await loadState(false);
       await loadLogs();
     } catch (err) {
       setStatus({ type: "error", message: err.message || "Failed to run cloud backup" });
@@ -187,26 +217,27 @@ export default function CloudBackupClient() {
   };
 
   const handleRestore = async () => {
+    if (!restoringProvider) return;
     setRestoring(true);
     setStatus({ type: "", message: "" });
     try {
       const res = await fetch("/api/cloud-backup/restore", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: true }),
+        body: JSON.stringify({ provider: restoringProvider, confirm: true }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to restore cloud backup");
       setStatus({
         type: "success",
-        message: `${translate("Restored from cloud backup")} · ${formatBytes(data.size_bytes)} · ${formatTime(data.created_at)}`,
+        message: `${translate("Restored from cloud backup")} · ${PROVIDER_META[restoringProvider]?.label || restoringProvider} · ${formatBytes(data.size_bytes)} · ${formatTime(data.created_at)}`,
       });
-      setConfirmOpen(false);
-      await loadState();
+      setRestoringProvider("");
+      await loadState(false);
       await loadLogs();
     } catch (err) {
       setStatus({ type: "error", message: err.message || "Failed to restore cloud backup" });
-      setConfirmOpen(false);
+      setRestoringProvider("");
       await loadLogs();
     } finally {
       setRestoring(false);
@@ -229,128 +260,162 @@ export default function CloudBackupClient() {
     }
   };
 
-  const lastStatus = stateData?.last_status || "";
-  const busy = running || restoring || stateData?.running;
+  const busy = running || restoring || remoteRunning;
+  const enabledCount = PROVIDER_ORDER.filter((p) => forms[p]?.enabled).length;
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-0">
+    <div className="max-w-4xl mx-auto px-4 sm:px-0">
       <div className="flex flex-col gap-6">
         <Card>
-          <div className="flex items-center gap-3 sm:gap-4 mb-4">
-            <div className="size-10 sm:size-12 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-xl sm:text-2xl">cloud_upload</span>
-            </div>
-            <div>
-              <h2 className="text-lg sm:text-xl font-semibold">{translate("Cloud Backup")}</h2>
-              <p className="text-sm text-text-muted">
-                {translate("Back up your database configuration to your own cloud storage")}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-3 pt-4 border-t border-border">
-            <div>
-              <p className="text-sm font-medium mb-2">{translate("Access mode")}</p>
-              <SegmentedControl
-                options={PROVIDER_OPTIONS.map((p) => ({ value: p.value, label: p.label, icon: p.icon }))}
-                value={activeProvider}
-                onChange={switchProvider}
-              />
-            </div>
-
-            {fields.map((field) => {
-              const secretSaved = field.secret && savedConfig[field.key] === "***";
-              return (
-                <Input
-                  key={field.key}
-                  label={field.label}
-                  type={field.secret ? "password" : "text"}
-                  value={form.config[field.key] || ""}
-                  onChange={(e) => setField(field.key, e.target.value)}
-                  placeholder={secretSaved ? translate("Saved — leave blank to keep") : field.placeholder}
-                  autoComplete="off"
-                />
-              );
-            })}
-
-            <p className="text-xs text-text-muted">{translate(PROVIDER_HELP[activeProvider] || "")}</p>
-
-            {activeProvider === "supabase" && (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-text-muted">{translate("Table SQL (run in Supabase SQL Editor)")}</span>
-                  <Button variant="ghost" size="xs" icon="content_copy" onClick={copySql}>
-                    {translate("Copy SQL")}
-                  </Button>
-                </div>
-                <pre className="text-xs p-3 rounded-lg bg-bg border border-border overflow-x-auto whitespace-pre">{SUPABASE_TABLE_SQL}</pre>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="size-10 sm:size-12 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-xl sm:text-2xl">cloud_upload</span>
               </div>
-            )}
-
-            <Input
-              label={translate("Auto backup interval (minutes)")}
-              type="number"
-              min={1}
-              max={4320}
-              value={form.intervalMin}
-              onChange={(e) => setForm((prev) => ({ ...prev, intervalMin: e.target.value }))}
-              placeholder={translate("Blank = disabled (1-4320)")}
-              hint={translate("Runs in the background while 10Router is running")}
-            />
-
-            <div className="flex flex-col sm:flex-row gap-2 pt-1">
-              <Button variant="secondary" icon="save" onClick={handleSave} loading={saving} disabled={busy}>
-                {translate("Save settings")}
+              <div>
+                <h2 className="text-lg sm:text-xl font-semibold">{translate("Cloud Backup")}</h2>
+                <p className="text-sm text-text-muted">
+                  {translate("Back up your database configuration to your own cloud storage")}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" icon="refresh" onClick={() => { loadState(); loadLogs(); }} loading={logsLoading}>
+                {translate("Refresh")}
               </Button>
-              <Button variant="success" icon="cloud_upload" onClick={handleRun} loading={running} disabled={saving || restoring || !stateData?.provider}>
-                {translate("Back up now")}
-              </Button>
-              <Button variant="warning" icon="cloud_download" onClick={() => setConfirmOpen(true)} loading={restoring} disabled={saving || running || !stateData?.provider}>
-                {translate("Restore from cloud")}
+              <Button
+                variant="success"
+                size="sm"
+                icon="cloud_upload"
+                onClick={() => handleRun()}
+                loading={running}
+                disabled={busy || enabledCount === 0}
+              >
+                {translate("Back up all enabled")}
               </Button>
             </div>
-
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              {translate("The cloud snapshot contains provider credentials in readable form — keep your cloud storage private.")}
+          </div>
+          <p className="text-xs text-amber-600 dark:text-amber-400 mt-3">
+            {translate("The cloud snapshot contains provider credentials in readable form — keep your cloud storage private.")}
+          </p>
+          {status.message && (
+            <p className={`text-sm mt-3 ${status.type === "error" ? "text-red-500" : "text-green-600 dark:text-green-400"}`}>
+              {status.message}
             </p>
-
-            {status.message && (
-              <p className={`text-sm ${status.type === "error" ? "text-red-500" : "text-green-600 dark:text-green-400"}`}>
-                {status.message}
-              </p>
-            )}
-          </div>
+          )}
         </Card>
 
-        <Card>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-base sm:text-lg font-semibold">{translate("Backup status")}</h3>
-            <Button variant="ghost" size="sm" icon="refresh" onClick={() => { loadState(); loadLogs(); }} loading={loading}>
-              {translate("Refresh")}
-            </Button>
-          </div>
-          <div className="flex flex-col gap-2 text-sm">
-            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-bg border border-border">
-              <span className="text-text-muted">{translate("Configured provider")}</span>
-              <span className="font-medium">{stateData?.provider || translate("Not configured")}</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-bg border border-border">
-              <span className="text-text-muted">{translate("Last backup")}</span>
-              <span className="font-medium">{stateData?.last_backup_at ? formatTime(stateData.last_backup_at) : translate("Never")}</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-bg border border-border">
-              <span className="text-text-muted">{translate("Last result")}</span>
-              <span className={`font-medium ${lastStatus === "ok" ? "text-green-600 dark:text-green-400" : lastStatus === "error" ? "text-red-500" : ""}`}>
-                {lastStatus === "ok" ? translate("Success") : lastStatus === "error" ? translate("Failed") : "-"}
-              </span>
-            </div>
-            {stateData?.last_error && (
-              <p className="text-xs text-red-500 break-all p-3 rounded-lg bg-red-500/5 border border-red-500/20">
-                {stateData.last_error}
-              </p>
-            )}
-          </div>
-        </Card>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {PROVIDER_ORDER.map((provider) => {
+            const meta = PROVIDER_META[provider];
+            const form = forms[provider];
+            const saving = savingProvider === provider;
+            const configured = form.configured;
+            return (
+              <Card key={provider} className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-sky-500">{meta.icon}</span>
+                    <h3 className="text-base font-semibold">{meta.label}</h3>
+                  </div>
+                  <Toggle
+                    size="sm"
+                    checked={form.enabled}
+                    disabled={busy || saving}
+                    onChange={(enabled) => saveProvider(provider, { enabled })}
+                    label={translate("Enable")}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {meta.fields.map((field) => {
+                    const secretSaved = field.secret && form.config[field.key] === "***";
+                    return (
+                      <Input
+                        key={field.key}
+                        label={field.label}
+                        type={field.secret ? "password" : "text"}
+                        value={form.config[field.key] || ""}
+                        onChange={(e) => updateField(provider, field.key, e.target.value)}
+                        placeholder={secretSaved ? translate("Saved — leave blank to keep") : field.placeholder}
+                        autoComplete="off"
+                      />
+                    );
+                  })}
+
+                  <Input
+                    label={translate("Auto backup interval (minutes)")}
+                    type="number"
+                    min={1}
+                    max={4320}
+                    value={form.intervalMin}
+                    onChange={(e) => updateForm(provider, { intervalMin: e.target.value })}
+                    placeholder={translate("Blank = disabled (1-4320)")}
+                  />
+
+                  <p className="text-xs text-text-muted">{translate(meta.help)}</p>
+
+                  {provider === "supabase" && (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-text-muted">{translate("Table SQL (run in Supabase SQL Editor)")}</span>
+                        <Button variant="ghost" size="xs" icon="content_copy" onClick={copySql}>
+                          {translate("Copy SQL")}
+                        </Button>
+                      </div>
+                      <pre className="text-xs p-2 rounded-lg bg-bg border border-border overflow-x-auto whitespace-pre">{SUPABASE_TABLE_SQL}</pre>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2 mt-auto pt-2 border-t border-border">
+                  <Button variant="secondary" size="sm" icon="save" onClick={() => saveProvider(provider)} loading={saving} disabled={busy}>
+                    {translate("Save settings")}
+                  </Button>
+                  <Button
+                    variant="success"
+                    size="sm"
+                    icon="cloud_upload"
+                    onClick={() => handleRun(provider)}
+                    loading={running}
+                    disabled={busy || !configured}
+                  >
+                    {translate("Back up now")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon="cloud_download"
+                    onClick={() => setRestoringProvider(provider)}
+                    loading={restoring}
+                    disabled={busy || !configured}
+                  >
+                    {translate("Restore")}
+                  </Button>
+                  {configured && (
+                    <Button variant="ghost" size="sm" icon="delete" onClick={() => handleRemove(provider)} disabled={busy || saving}>
+                      {translate("Remove")}
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1 text-xs text-text-muted">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{translate("Last backup")}</span>
+                    <span>{form.last_backup_at ? formatTime(form.last_backup_at) : translate("Never")}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{translate("Last result")}</span>
+                    <span className={form.last_status === "ok" ? "text-green-600 dark:text-green-400" : form.last_status === "error" ? "text-red-500" : ""}>
+                      {form.last_status === "ok" ? translate("Success") : form.last_status === "error" ? translate("Failed") : "-"}
+                    </span>
+                  </div>
+                  {form.last_error && <p className="text-red-500 break-all">{form.last_error}</p>}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
 
         <Card>
           <div className="flex items-center justify-between mb-3">
@@ -372,7 +437,7 @@ export default function CloudBackupClient() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-sm">
                       {log.action === "restore" ? translate("Restore") : translate("Backup")}
-                      <span className="ml-2 text-text-muted font-normal">{log.provider}</span>
+                      <span className="ml-2 text-text-muted font-normal">{PROVIDER_META[log.provider]?.label || log.provider}</span>
                     </span>
                     <span className={log.status === "ok" ? "text-green-600 dark:text-green-400" : "text-red-500"}>
                       {log.status === "ok" ? translate("Success") : translate("Failed")}
@@ -393,11 +458,11 @@ export default function CloudBackupClient() {
       </div>
 
       <ConfirmModal
-        isOpen={confirmOpen}
-        onClose={() => { if (!restoring) setConfirmOpen(false); }}
+        isOpen={Boolean(restoringProvider)}
+        onClose={() => { if (!restoring) setRestoringProvider(""); }}
         onConfirm={handleRestore}
         title={translate("Restore from cloud")}
-        message={translate("Local configuration will be overwritten by the cloud snapshot (the cloud backup connection itself is kept). Continue?")}
+        message={`${PROVIDER_META[restoringProvider]?.label || restoringProvider} — ${translate("Local configuration will be overwritten by the cloud snapshot (the cloud backup connection itself is kept). Continue?")}`}
         confirmText={translate("Restore")}
         cancelText={translate("Cancel")}
         variant="danger"

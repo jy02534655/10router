@@ -1,13 +1,11 @@
-// 云端备份状态与日志持久化：cloudBackupState（固定 id=1 单行）+ cloudBackupLog（追加写）。
+// 云端备份状态与日志持久化：cloudBackupState（按 provider 分多行，支持三家同时启用）+ cloudBackupLog。
 import { getAdapter } from "@/lib/db/driver.js";
 
-const STATE_ID = 1;
-
-function emptyState() {
+function emptyState(provider) {
   return {
-    id: STATE_ID,
-    provider: "",
+    provider: provider || "",
     config: "{}",
+    enabled: 0,
     last_backup_at: null,
     last_status: "",
     last_error: "",
@@ -16,28 +14,46 @@ function emptyState() {
   };
 }
 
-export async function readState() {
-  const db = await getAdapter();
-  const row = db.get("SELECT * FROM cloudBackupState WHERE id = ?", [STATE_ID]);
-  return row ? { ...emptyState(), ...row } : emptyState();
+function normalizeRow(row) {
+  if (!row) return null;
+  return {
+    ...emptyState(row.provider),
+    ...row,
+    enabled: row.enabled ? 1 : 0,
+    config: typeof row.config === "string" ? row.config : "{}",
+  };
 }
 
-// 写入单行状态：patch 里的字段覆盖旧值；updated_at 每次刷新（定时判定以此为上次尝试时间）。
-export async function saveState(patch = {}) {
+export async function listStates() {
   const db = await getAdapter();
-  const cur = await readState();
-  const next = { ...cur, ...patch, id: STATE_ID, updated_at: new Date().toISOString() };
+  const rows = db.all("SELECT * FROM cloudBackupState ORDER BY provider");
+  return (rows || []).map(normalizeRow);
+}
+
+export async function readState(provider) {
+  if (!provider) return emptyState("");
+  const db = await getAdapter();
+  const row = db.get("SELECT * FROM cloudBackupState WHERE provider = ?", [provider]);
+  return normalizeRow(row) || emptyState(provider);
+}
+
+// 按 provider 写入状态：patch 里的字段覆盖旧值；updated_at 每次刷新（定时判定以此为上次尝试时间）。
+export async function saveState(provider, patch = {}) {
+  if (!provider) throw new Error("saveState 需要 provider");
+  const db = await getAdapter();
+  const cur = await readState(provider);
+  const next = { ...cur, ...patch, provider, updated_at: new Date().toISOString() };
   db.run(
-    `INSERT INTO cloudBackupState (id, provider, config, last_backup_at, last_status, last_error, interval_min, updated_at)
+    `INSERT INTO cloudBackupState (provider, config, enabled, last_backup_at, last_status, last_error, interval_min, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET
-       provider=excluded.provider, config=excluded.config,
+     ON CONFLICT(provider) DO UPDATE SET
+       config=excluded.config, enabled=excluded.enabled,
        last_backup_at=excluded.last_backup_at, last_status=excluded.last_status,
        last_error=excluded.last_error, interval_min=excluded.interval_min, updated_at=excluded.updated_at`,
     [
-      STATE_ID,
-      next.provider || "",
+      provider,
       typeof next.config === "string" ? next.config : JSON.stringify(next.config || {}),
+      next.enabled ? 1 : 0,
       next.last_backup_at ?? null,
       next.last_status || "",
       next.last_error || "",
@@ -46,6 +62,12 @@ export async function saveState(patch = {}) {
     ],
   );
   return next;
+}
+
+export async function deleteState(provider) {
+  const db = await getAdapter();
+  const res = db.run("DELETE FROM cloudBackupState WHERE provider = ?", [provider]);
+  return res?.changes ?? 0;
 }
 
 export async function appendLog(entry = {}) {
@@ -70,9 +92,16 @@ export async function appendLog(entry = {}) {
   );
 }
 
-export async function listLogs({ limit = 20 } = {}) {
+export async function listLogs({ limit = 20, provider = "" } = {}) {
   const db = await getAdapter();
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+  if (provider) {
+    return db.all(
+      `SELECT id, provider, action, status, size_bytes, chunks, duration_ms, error, started_at, finished_at
+       FROM cloudBackupLog WHERE provider = ? ORDER BY started_at DESC, id DESC LIMIT ?`,
+      [provider, safeLimit],
+    );
+  }
   return db.all(
     `SELECT id, provider, action, status, size_bytes, chunks, duration_ms, error, started_at, finished_at
      FROM cloudBackupLog ORDER BY started_at DESC, id DESC LIMIT ?`,
@@ -80,8 +109,10 @@ export async function listLogs({ limit = 20 } = {}) {
   );
 }
 
-export async function clearLogs() {
+export async function clearLogs({ provider = "" } = {}) {
   const db = await getAdapter();
-  const res = db.run("DELETE FROM cloudBackupLog");
+  const res = provider
+    ? db.run("DELETE FROM cloudBackupLog WHERE provider = ?", [provider])
+    : db.run("DELETE FROM cloudBackupLog");
   return res?.changes ?? 0;
 }

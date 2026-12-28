@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { isCloudBackupAuthorized } from "@/lib/cloudBackup/routeAuth";
 import { restoreCloudBackup } from "@/lib/cloudBackup/service";
 
-// POST /api/cloud-backup/restore — 从云端恢复最新快照并整库覆盖本地配置
-// 需 body { confirm: true }：本地配置会被云端快照全量覆盖（云端备份连接本身保留）。
+// POST /api/cloud-backup/restore — 从指定云端恢复最新快照并整库覆盖本地配置
+// 需 body { provider, confirm: true }：本地配置会被云端快照全量覆盖（云端备份连接本身保留）。
 export async function POST(request) {
   try {
     if (!(await isCloudBackupAuthorized(request))) {
@@ -16,7 +16,7 @@ export async function POST(request) {
         { status: 400 }
       );
     }
-    const data = await restoreCloudBackup();
+    const data = await restoreCloudBackup(body?.provider || "");
     return NextResponse.json({ success: true, ...data });
   } catch (error) {
     console.log("Error restoring cloud backup:", error);

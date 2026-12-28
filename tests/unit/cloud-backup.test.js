@@ -1,7 +1,9 @@
-// 云端备份模块单测：分片快照 / 三 provider 协议 / 配置脱敏 / 备份恢复 / 定时判定 / 路由校验。
+// 云端备份模块单测：分片快照 / 三 provider 协议 / 多 provider 独立配置与同时启用 /
+// 批量备份 / 指定来源恢复 / 定时判定 / 迁移 020 兼容 / 路由校验。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 
 // 路由鉴权 mock：只验证路由层参数校验与 401，不依赖 next/headers 请求上下文。
@@ -21,7 +23,8 @@ const service = await import("@/lib/cloudBackup/service.js");
 const store = await import("@/lib/cloudBackup/store.js");
 const scheduler = await import("@/lib/cloudBackup/scheduler.js");
 const { BACKUP_KEY } = await import("@/lib/cloudBackup/constants.js");
-const { GET: getState, PUT: putConfig } = await import("@/app/api/cloud-backup/route.js");
+const migration020 = await import("@/lib/db/migrations/020-cloud-backup-multi-provider.js");
+const { GET: getState, PUT: putConfig, DELETE: deleteConfig } = await import("@/app/api/cloud-backup/route.js");
 const { POST: runBackupRoute } = await import("@/app/api/cloud-backup/run/route.js");
 const { POST: restoreRoute } = await import("@/app/api/cloud-backup/restore/route.js");
 const { GET: getLogRoute } = await import("@/app/api/cloud-backup/log/route.js");
@@ -147,6 +150,17 @@ function makeSupabaseFetch(storeMap) {
   };
 }
 
+// 按 URL 分发到三家的 mock fetch。
+function makeMultiFetch(tursoTable, d1Table, supabaseTable) {
+  return async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith("/v2/pipeline")) return makeTursoFetch(tursoTable)(url, init);
+    if (u.includes("/d1/database/")) return makeD1Fetch(d1Table)(url, init);
+    if (u.includes("/rest/v1/sync_blob")) return makeSupabaseFetch(supabaseTable)(url, init);
+    throw new Error(`unexpected url: ${u}`);
+  };
+}
+
 describe("cloud backup snapshot", () => {
   it("splits by UTF-8 bytes without breaking surrogate pairs", () => {
     const text = `a😀中文${"b".repeat(50)}`;
@@ -216,8 +230,7 @@ describe("cloud backup providers", () => {
 
   it("turso provider maps 401 to a readable auth error", async () => {
     globalThis.fetch = vi.fn(makeTursoFetch(new Map()));
-    const provider = getProvider("turso");
-    await expect(provider.push(BACKUP_KEY, { a: 1 }, { tursoUrl: "libsql://demo.turso.io", token: "bad" }))
+    await expect(getProvider("turso").push(BACKUP_KEY, { a: 1 }, { tursoUrl: "libsql://demo.turso.io", token: "bad" }))
       .rejects.toThrow(/鉴权失败/);
   });
 
@@ -252,8 +265,7 @@ describe("cloud backup providers", () => {
 
   it("supabase provider explains a missing sync_blob table", async () => {
     globalThis.fetch = vi.fn(async () => jsonResponse({ message: 'relation "sync_blob" does not exist' }, 404));
-    const provider = getProvider("supabase");
-    await expect(provider.push(BACKUP_KEY, { a: 1 }, { supabaseUrl: "https://demo.supabase.co", apiKey: "sb-secret" }))
+    await expect(getProvider("supabase").push(BACKUP_KEY, { a: 1 }, { supabaseUrl: "https://demo.supabase.co", apiKey: "sb-secret" }))
       .rejects.toThrow(/未找到 sync_blob 表/);
   });
 
@@ -265,117 +277,232 @@ describe("cloud backup providers", () => {
   });
 });
 
-describe("cloud backup config", () => {
-  it("saves config, masks secrets and keeps saved secret when blank", async () => {
-    const saved = await service.saveCloudBackupConfig({
+describe("cloud backup multi-provider config", () => {
+  async function resetStates() {
+    for (const name of listProviders()) await store.deleteState(name);
+  }
+
+  it("saves three providers independently, masks secrets and keeps saved secret when blank", async () => {
+    await resetStates();
+    const view = await service.saveCloudBackupConfig({
       provider: "turso",
+      enabled: true,
       config: { tursoUrl: " libsql://demo.turso.io ", token: "super-secret" },
       intervalMin: 30,
     });
-    expect(saved.provider).toBe("turso");
-    expect(saved.config.tursoUrl).toBe("libsql://demo.turso.io");
-    expect(saved.config.token).toBe("***");
-    expect(saved.interval_min).toBe(30);
-    expect(JSON.parse((await store.readState()).config).token).toBe("super-secret");
+    expect(view.providers.map((p) => p.provider).sort()).toEqual(["cloudflare", "supabase", "turso"]);
+    const turso = view.providers.find((p) => p.provider === "turso");
+    expect(turso.enabled).toBe(true);
+    expect(turso.config.tursoUrl).toBe("libsql://demo.turso.io");
+    expect(turso.config.token).toBe("***");
+    expect(turso.interval_min).toBe(30);
+    expect(JSON.parse((await store.readState("turso")).config).token).toBe("super-secret");
 
+    await service.saveCloudBackupConfig({
+      provider: "cloudflare",
+      enabled: true,
+      config: { accountId: "acc-1", databaseId: "db-1", apiToken: "cf-secret" },
+      intervalMin: 60,
+    });
+    await service.saveCloudBackupConfig({
+      provider: "supabase",
+      enabled: true,
+      config: { supabaseUrl: "https://demo.supabase.co", apiKey: "sb-secret" },
+      intervalMin: null,
+    });
+    const all = await service.getStateView();
+    expect(all.providers.filter((p) => p.enabled)).toHaveLength(3);
+    expect(all.providers.find((p) => p.provider === "turso").interval_min).toBe(30);
+    expect(all.providers.find((p) => p.provider === "cloudflare").config.apiToken).toBe("***");
+    expect(all.providers.find((p) => p.provider === "supabase").interval_min).toBeNull();
+
+    // 空白密钥保留旧值，且不影响其它 provider
     const saved2 = await service.saveCloudBackupConfig({
       provider: "turso",
       config: { tursoUrl: "libsql://demo.turso.io", token: "" },
       intervalMin: null,
     });
-    expect(JSON.parse((await store.readState()).config).token).toBe("super-secret");
-    expect(saved2.interval_min).toBeNull();
+    expect(JSON.parse((await store.readState("turso")).config).token).toBe("super-secret");
+    expect(saved2.providers.find((p) => p.provider === "cloudflare").enabled).toBe(true);
+    expect(saved2.providers.find((p) => p.provider === "turso").interval_min).toBeNull();
+
+    // 单独停用某一家，不影响另外两家
+    const disabled = await service.saveCloudBackupConfig({ provider: "supabase", enabled: false });
+    expect(disabled.providers.filter((p) => p.enabled).map((p) => p.provider).sort()).toEqual(["cloudflare", "turso"]);
+
+    // 删除配置
+    const removed = await service.removeCloudBackupConfig("cloudflare");
+    expect(removed.providers.find((p) => p.provider === "cloudflare").configured).toBeFalsy();
+    expect(removed.providers.find((p) => p.provider === "turso").enabled).toBe(true);
+    await resetStates();
   });
 
   it("rejects unknown provider, invalid interval and missing fields", async () => {
     await expect(service.saveCloudBackupConfig({ provider: "nope", config: {} })).rejects.toThrow(/未知 provider/);
     await expect(service.saveCloudBackupConfig({ provider: "turso", config: {}, intervalMin: 0 })).rejects.toThrow(/1-4320/);
-    await expect(service.saveCloudBackupConfig({ provider: "cloudflare", config: {}, intervalMin: 10 })).rejects.toThrow(/缺少配置/);
+    await expect(service.saveCloudBackupConfig({ provider: "cloudflare", enabled: true, config: {}, intervalMin: 10 })).rejects.toThrow(/缺少配置/);
+  });
+
+  it("migrates legacy single-row state 019 into provider-keyed rows", () => {
+    const sqlite = new DatabaseSync(":memory:");
+    sqlite.exec(`CREATE TABLE cloudBackupState (
+      id INTEGER PRIMARY KEY CHECK (id = 1), provider TEXT NOT NULL DEFAULT '', config TEXT NOT NULL DEFAULT '{}',
+      last_backup_at TEXT, last_status TEXT, last_error TEXT, interval_min INTEGER, updated_at TEXT)`);
+    sqlite.prepare(`INSERT INTO cloudBackupState VALUES (1, 'turso', '{"token":"old"}', '2026-12-28T00:00:00Z', 'ok', '', 45, '2026-12-28T00:00:00Z')`).run();
+    const adapter = {
+      get: (sql, args) => sqlite.prepare(sql).get(...(args || [])),
+      run: (sql, args) => sqlite.prepare(sql).run(...(args || [])),
+      exec: (sql) => sqlite.exec(sql),
+    };
+    migration020.default.up(adapter);
+    const row = adapter.get("SELECT * FROM cloudBackupState WHERE provider = 'turso'");
+    expect(row.enabled).toBe(1);
+    expect(row.config).toBe('{"token":"old"}');
+    expect(row.interval_min).toBe(45);
+    expect(row.last_status).toBe("ok");
+    sqlite.close();
   });
 });
 
 describe("cloud backup run & restore", () => {
-  it("backs up, restores from cloud and logs both actions", async () => {
-    const table = new Map();
-    globalThis.fetch = vi.fn(makeTursoFetch(table));
+  it("backs up all three enabled providers at once, restores from a chosen source", async () => {
+    const tursoTable = new Map();
+    const d1Table = new Map();
+    const supabaseTable = new Map();
+    globalThis.fetch = vi.fn(makeMultiFetch(tursoTable, d1Table, supabaseTable));
     await service.saveCloudBackupConfig({
-      provider: "turso",
-      config: { tursoUrl: "libsql://demo.turso.io", token: "turso-token" },
-      intervalMin: null,
+      provider: "turso", enabled: true,
+      config: { tursoUrl: "libsql://demo.turso.io", token: "turso-token" }, intervalMin: null,
+    });
+    await service.saveCloudBackupConfig({
+      provider: "cloudflare", enabled: true,
+      config: { accountId: "acc-1", databaseId: "db-1", apiToken: "cf-token" }, intervalMin: null,
+    });
+    await service.saveCloudBackupConfig({
+      provider: "supabase", enabled: true,
+      config: { supabaseUrl: "https://demo.supabase.co", apiKey: "sb-secret" }, intervalMin: null,
     });
 
     await dbApi.updateSettings({ siteName: "snapshot-value" });
     const run = await service.runCloudBackup();
-    expect(run.size_bytes).toBeGreaterThan(0);
-    expect(run.chunks).toBeGreaterThanOrEqual(1);
-    let st = await store.readState();
-    expect(st.last_status).toBe("ok");
-    expect(st.last_error).toBe("");
-    expect(st.last_backup_at).toBeTruthy();
-    let logs = await store.listLogs();
-    expect(logs[0].action).toBe("backup");
-    expect(logs[0].status).toBe("ok");
-    expect(logs[0].provider).toBe("turso");
+    expect(run.success).toBe(true);
+    expect(run.results.map((r) => r.provider).sort()).toEqual(["cloudflare", "supabase", "turso"]);
+    for (const r of run.results) expect(r.ok).toBe(true);
+    expect(tursoTable.size).toBeGreaterThan(0);
+    expect(d1Table.size).toBeGreaterThan(0);
+    expect(supabaseTable.size).toBeGreaterThan(0);
+    for (const name of ["turso", "cloudflare", "supabase"]) {
+      const st = await store.readState(name);
+      expect(st.last_status).toBe("ok");
+      expect(st.last_backup_at).toBeTruthy();
+    }
+    const logs = await store.listLogs();
+    expect(logs.length).toBeGreaterThanOrEqual(3);
 
+    // 三家快照内容一致；让云端内容与本地不同以验证「恢复来源」选择
     await dbApi.updateSettings({ siteName: "changed-later" });
-    expect((await dbApi.getSettings()).siteName).toBe("changed-later");
-
-    const restored = await service.restoreCloudBackup();
-    expect(restored.size_bytes).toBeGreaterThan(0);
+    const restored = await service.restoreCloudBackup("supabase");
+    expect(restored.provider).toBe("supabase");
     expect((await dbApi.getSettings()).siteName).toBe("snapshot-value");
-    st = await store.readState();
-    expect(st.provider).toBe("turso"); // 云端备份连接本身保留
-    logs = await store.listLogs();
-    expect(logs[0].action).toBe("restore");
-    expect(logs[0].status).toBe("ok");
+    expect((await store.listLogs())[0].provider).toBe("supabase");
+    expect((await store.listLogs())[0].action).toBe("restore");
+    // 三家配置都还在
+    expect((await service.getStateView()).providers.filter((p) => p.enabled)).toHaveLength(3);
   });
 
-  it("records failure state and error log when cloud rejects", async () => {
+  it("one provider failing does not block the others", async () => {
+    const tursoTable = new Map();
+    const d1Table = new Map();
+    globalThis.fetch = vi.fn(async (url, init) => {
+      const u = String(url);
+      if (u.endsWith("/v2/pipeline")) return makeTursoFetch(tursoTable)(url, init);
+      if (u.includes("/d1/database/")) return makeD1Fetch(d1Table)(url, init);
+      return jsonResponse({ message: "boom" }, 500);
+    });
+    await service.saveCloudBackupConfig({
+      provider: "turso", enabled: true,
+      config: { tursoUrl: "libsql://demo.turso.io", token: "turso-token" }, intervalMin: null,
+    });
+    await service.saveCloudBackupConfig({
+      provider: "cloudflare", enabled: true,
+      config: { accountId: "acc-1", databaseId: "db-1", apiToken: "cf-token" }, intervalMin: null,
+    });
+    await service.saveCloudBackupConfig({
+      provider: "supabase", enabled: true,
+      config: { supabaseUrl: "https://demo.supabase.co", apiKey: "sb-secret" }, intervalMin: null,
+    });
+    const run = await service.runCloudBackup();
+    expect(run.success).toBe(false);
+    expect(run.results.find((r) => r.provider === "turso").ok).toBe(true);
+    expect(run.results.find((r) => r.provider === "cloudflare").ok).toBe(true);
+    expect(run.results.find((r) => r.provider === "supabase").ok).toBe(false);
+    expect((await store.readState("supabase")).last_status).toBe("error");
+    expect((await store.readState("turso")).last_status).toBe("ok");
+    expect((await store.listLogs({ provider: "supabase" }))[0].status).toBe("error");
+  });
+
+  it("records failure state and error log when single targeted cloud rejects", async () => {
     globalThis.fetch = vi.fn(async () => jsonResponse({ results: [{ type: "error", error: { message: "boom" } }] }, 500));
-    await expect(service.runCloudBackup()).rejects.toThrow();
-    const st = await store.readState();
+    await service.saveCloudBackupConfig({
+      provider: "turso", enabled: true,
+      config: { tursoUrl: "libsql://demo.turso.io", token: "turso-token" }, intervalMin: null,
+    });
+    const run = await service.runCloudBackup("turso");
+    expect(run.success).toBe(false);
+    const st = await store.readState("turso");
     expect(st.last_status).toBe("error");
     expect(st.last_error).toBeTruthy();
-    const logs = await store.listLogs();
-    expect(logs[0].action).toBe("backup");
-    expect(logs[0].status).toBe("error");
-    expect(logs[0].error).toBeTruthy();
   });
 
-  it("restore fails with a readable message when cloud has no snapshot", async () => {
+  it("restore requires a provider when multiple are enabled and fails when cloud has no snapshot", async () => {
     globalThis.fetch = vi.fn(makeTursoFetch(new Map()));
     await service.saveCloudBackupConfig({
-      provider: "turso",
-      config: { tursoUrl: "libsql://demo.turso.io", token: "turso-token" },
-      intervalMin: null,
+      provider: "turso", enabled: true,
+      config: { tursoUrl: "libsql://demo.turso.io", token: "turso-token" }, intervalMin: null,
     });
-    await expect(service.restoreCloudBackup()).rejects.toThrow(/云端还没有备份快照/);
+    await service.saveCloudBackupConfig({
+      provider: "cloudflare", enabled: true,
+      config: { accountId: "acc-1", databaseId: "db-1", apiToken: "cf-token" }, intervalMin: null,
+    });
+    await expect(service.restoreCloudBackup()).rejects.toThrow(/请指定要恢复的云端来源/);
+    await expect(service.restoreCloudBackup("turso")).rejects.toThrow(/云端还没有备份快照/);
   });
 });
 
 describe("cloud backup scheduler", () => {
-  it("shouldRunScheduled respects provider, interval and running flag", () => {
+  it("shouldRunScheduled respects enabled, interval and running flag", () => {
     const now = Date.parse("2026-12-28T04:00:00Z");
     const ago = (min) => new Date(now - min * 60 * 1000).toISOString();
-    expect(scheduler.shouldRunScheduled({ provider: "", interval_min: 30, updated_at: ago(60) }, now)).toBe(false);
-    expect(scheduler.shouldRunScheduled({ provider: "turso", interval_min: null, updated_at: ago(60) }, now)).toBe(false);
-    expect(scheduler.shouldRunScheduled({ provider: "turso", interval_min: 30, updated_at: ago(10) }, now)).toBe(false);
-    expect(scheduler.shouldRunScheduled({ provider: "turso", interval_min: 30, updated_at: ago(31) }, now)).toBe(true);
+    expect(scheduler.shouldRunScheduled({ provider: "turso", enabled: 0, interval_min: 30, updated_at: ago(60) }, now)).toBe(false);
+    expect(scheduler.shouldRunScheduled({ provider: "turso", enabled: 1, interval_min: null, updated_at: ago(60) }, now)).toBe(false);
+    expect(scheduler.shouldRunScheduled({ provider: "turso", enabled: 1, interval_min: 30, updated_at: ago(10) }, now)).toBe(false);
+    expect(scheduler.shouldRunScheduled({ provider: "turso", enabled: 1, interval_min: 30, updated_at: ago(31) }, now)).toBe(true);
     globalThis.__cloudBackupRunning = true;
-    expect(scheduler.shouldRunScheduled({ provider: "turso", interval_min: 30, updated_at: ago(31) }, now)).toBe(false);
+    expect(scheduler.shouldRunScheduled({ provider: "turso", enabled: 1, interval_min: 30, updated_at: ago(31) }, now)).toBe(false);
+  });
+
+  it("dueProviders returns only enabled providers whose interval elapsed", () => {
+    const now = Date.parse("2026-12-28T04:00:00Z");
+    const ago = (min) => new Date(now - min * 60 * 1000).toISOString();
+    const states = [
+      { provider: "turso", enabled: 1, interval_min: 30, updated_at: ago(31) },
+      { provider: "cloudflare", enabled: 1, interval_min: 60, updated_at: ago(10) },
+      { provider: "supabase", enabled: 1, interval_min: 15, updated_at: ago(20) },
+      { provider: "other", enabled: 0, interval_min: 5, updated_at: ago(60) },
+    ];
+    expect(scheduler.dueProviders(states, now)).toEqual(["turso", "supabase"]);
   });
 });
 
 describe("cloud backup routes", () => {
   it("returns 401 when unauthorized", async () => {
     authMock.value = false;
-    const res = await getState(new Request("http://localhost/api/cloud-backup"));
-    expect(res.status).toBe(401);
-    const runRes = await runBackupRoute(new Request("http://localhost/api/cloud-backup/run", { method: "POST" }));
-    expect(runRes.status).toBe(401);
+    expect((await getState(new Request("http://localhost/api/cloud-backup"))).status).toBe(401);
+    expect((await runBackupRoute(new Request("http://localhost/api/cloud-backup/run", { method: "POST" }))).status).toBe(401);
+    expect((await deleteConfig(new Request("http://localhost/api/cloud-backup?provider=turso", { method: "DELETE" }))).status).toBe(401);
   });
 
-  it("validates config payload on PUT", async () => {
+  it("validates config payload on PUT and supports DELETE provider", async () => {
     authMock.value = true;
     const badProvider = await putConfig(new Request("http://localhost/api/cloud-backup", {
       method: "PUT",
@@ -402,15 +529,20 @@ describe("cloud backup routes", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         provider: "turso",
+        enabled: true,
         config: { tursoUrl: "libsql://demo.turso.io", token: "turso-token" },
         intervalMin: 60,
       }),
     }));
     expect(ok.status).toBe(200);
     const body = await ok.json();
-    expect(body.provider).toBe("turso");
-    expect(body.config.token).toBe("***");
-    expect(body.interval_min).toBe(60);
+    expect(Array.isArray(body.providers)).toBe(true);
+    expect(body.providers.find((p) => p.provider === "turso").config.token).toBe("***");
+    expect(body.providers.find((p) => p.provider === "turso").interval_min).toBe(60);
+
+    const del = await deleteConfig(new Request("http://localhost/api/cloud-backup?provider=turso", { method: "DELETE" }));
+    expect(del.status).toBe(200);
+    expect((await del.json()).providers.find((p) => p.provider === "turso").enabled).toBe(false);
   });
 
   it("restore requires confirm=true and logs route returns history", async () => {
@@ -418,7 +550,7 @@ describe("cloud backup routes", () => {
     const noConfirm = await restoreRoute(new Request("http://localhost/api/cloud-backup/restore", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ provider: "turso" }),
     }));
     expect(noConfirm.status).toBe(400);
     expect((await noConfirm.json()).error).toMatch(/confirm=true/);

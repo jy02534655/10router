@@ -2581,5 +2581,6 @@
   "Local configuration will be overwritten by the cloud snapshot (the cloud backup connection itself is kept). Continue?": "本地配置将被云端快照全量覆盖（云端备份连接本身保留）。确定继续吗？",
   "Restore": "恢复",
   "Backup": "备份",
-  "Loading…": "加载中…"
+  "Loading…": "加载中…",
+  "Back up all enabled": "备份全部已启用云端"
 }

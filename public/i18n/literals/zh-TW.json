@@ -1543,5 +1543,6 @@
   "Restore": "還原",
   "Backup": "備份",
   "Never": "從未",
-  "Loading…": "載入中…"
+  "Loading…": "載入中…",
+  "Back up all enabled": "備份全部已啟用雲端"
 }
