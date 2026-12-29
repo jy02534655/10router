@@ -6,6 +6,9 @@ import { Button, Card, Toggle } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { onLocaleChange, translate } from "@/i18n/runtime";
 
+const FOCUS_CLASSES =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-1 focus-visible:ring-offset-surface";
+
 // Status badge metadata — aligned to 10Router's semantic palette (green / blue /
 // amber / red / neutral surface tokens) so the board matches the rest of the app.
 export const STATUS_META = {
@@ -53,7 +56,7 @@ export const STATUS_META = {
 
 // Reuses the existing dictionary entries from the former ToggleCard grid.
 // Compact cards show these only on hover (title tooltip) and at the top of
-// the expanded details panel so all 11 tiles stay scannable.
+// the expanded details panel so all 12 tiles stay scannable.
 const ITEM_DESCRIPTIONS = {
   minimax:
     "Automatically check in daily for MiniMax Code subscription accounts to earn free-pack credits (MiniMax Code Free is not covered — its check-in runs inside CreditDaddy)",
@@ -170,22 +173,30 @@ export function SegmentedProgressBar({ done = 0, pending = 0, attention = 0, tot
   const attentionPct = safeTotal > 0 ? Math.min(100 - donePct - pendingPct, (attention / safeTotal) * 100) : 0;
 
   return (
-    <div className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden flex">
+    <div
+      role="progressbar"
+      aria-label={translate("Check-in progress")}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(donePct)}
+      aria-valuetext={`${done} / ${safeTotal}`}
+      className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden flex"
+    >
       {donePct > 0 && (
         <div
-          className={`h-full transition-all duration-300 ${muted ? "bg-text-subtle/45" : "bg-green-500"}`}
+          className={`h-full transition-all duration-300 motion-reduce:transition-none ${muted ? "bg-text-subtle/45" : "bg-green-500"}`}
           style={{ width: `${donePct}%` }}
         />
       )}
       {pendingPct > 0 && (
         <div
-          className={`h-full transition-all duration-300 ${muted ? "bg-amber-500/40" : "bg-amber-500"}`}
+          className={`h-full transition-all duration-300 motion-reduce:transition-none ${muted ? "bg-amber-500/40" : "bg-amber-500"}`}
           style={{ width: `${pendingPct}%` }}
         />
       )}
       {attentionPct > 0 && (
         <div
-          className={`h-full transition-all duration-300 ${muted ? "bg-red-500/45" : "bg-red-500"}`}
+          className={`h-full transition-all duration-300 motion-reduce:transition-none ${muted ? "bg-red-500/45" : "bg-red-500"}`}
           style={{ width: `${attentionPct}%` }}
         />
       )}
@@ -193,8 +204,9 @@ export function SegmentedProgressBar({ done = 0, pending = 0, attention = 0, tot
   );
 }
 
-// Compact high-density overview tile aligned to 10Router's warm inset surface.
-function KpiTile({ label, value, valueSuffix, badge, badgeTone = "default", valueTone = "default", sub, progress }) {
+// Restrained overview tile aligned to 10Router's warm inset surface:
+// uniform label/value/footer baselines across all four KPI cards.
+function KpiTile({ label, value, valueSuffix, badge, badgeTitle, badgeTone = "default", valueTone = "default", sub, progress }) {
   const tones = {
     default: "text-text-main",
     green: "text-green-600 dark:text-green-400",
@@ -204,37 +216,78 @@ function KpiTile({ label, value, valueSuffix, badge, badgeTone = "default", valu
     muted: "text-text-muted",
   };
   const badgeTones = {
-    default: "bg-surface-2 text-text-muted border-border-subtle",
+    default: "bg-surface-2/80 text-text-muted border-border-subtle",
     green: "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20",
     red: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20",
     amber: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
   };
   return (
-    <div className="rounded-[var(--radius-pill)] border border-border-subtle bg-bg px-3.5 py-3 flex flex-col justify-between gap-1.5 min-w-0">
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <span className="text-[11px] font-medium text-text-muted leading-tight truncate">{label}</span>
+    <div className="min-h-[100px] rounded-[var(--radius-pill)] border border-border-subtle bg-bg px-3.5 py-3 flex flex-col justify-between gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2 min-h-[18px] min-w-0">
+        <span className="text-[11px] font-medium text-text-muted leading-none truncate">{label}</span>
         {badge && (
-          <span className={`shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-full border leading-none whitespace-nowrap ${badgeTones[badgeTone]}`}>
+          <span
+            title={badgeTitle || undefined}
+            className={`shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-full border leading-none whitespace-nowrap tabular-nums ${badgeTones[badgeTone]}`}
+          >
             {badge}
           </span>
         )}
       </div>
-      <div className="flex items-baseline gap-1 min-w-0">
-        <span className={`text-[22px] font-semibold tabular-nums leading-none tracking-tight ${tones[valueTone]}`}>
-          {value}
-        </span>
-        {valueSuffix && (
-          <span className="text-xs font-medium tabular-nums text-text-muted leading-none">
-            {valueSuffix}
+      <div className="flex flex-col gap-2 min-w-0">
+        <div className="flex items-baseline gap-1 min-w-0">
+          <span className={`text-[24px] font-semibold tabular-nums leading-none tracking-tight ${tones[valueTone]}`}>
+            {value}
           </span>
-        )}
+          {valueSuffix && (
+            <span className="text-xs font-medium tabular-nums text-text-muted leading-none">
+              {valueSuffix}
+            </span>
+          )}
+        </div>
+        {progress}
       </div>
-      {progress}
-      {sub && (
-        <span className="text-[11px] text-text-muted leading-tight truncate tabular-nums" title={sub}>
-          {sub}
-        </span>
-      )}
+      <span className="text-[11px] text-text-muted leading-none truncate tabular-nums min-h-[14px]" title={sub || undefined}>
+        {sub || ""}
+      </span>
+    </div>
+  );
+}
+
+// Soft initial loading placeholder mirroring the 4-tile KPI strip and card tray.
+function CheckinSkeleton() {
+  return (
+    <div className="@container flex flex-col gap-3.5" role="status" aria-label={translate("Loading check-in status...")}>
+      <span className="sr-only">{translate("Loading check-in status...")}</span>
+      <div className="grid grid-cols-2 @min-[740px]:grid-cols-4 gap-2.5">
+        {[0, 1, 2, 3].map((idx) => (
+          <div key={idx} className="min-h-[100px] rounded-[var(--radius-pill)] border border-border-subtle bg-bg px-3.5 py-3 flex flex-col justify-between gap-2">
+            <div className="h-2.5 w-16 rounded-full bg-surface-2 animate-pulse motion-reduce:animate-none" />
+            <div className="h-6 w-12 rounded-md bg-surface-2 animate-pulse motion-reduce:animate-none" />
+            <div className="h-2.5 w-24 rounded-full bg-surface-2/80 animate-pulse motion-reduce:animate-none" />
+          </div>
+        ))}
+      </div>
+      <div className="rounded-[16px] border border-border-subtle bg-bg p-3">
+        <div className="grid grid-cols-1 @min-[500px]:grid-cols-2 @min-[740px]:grid-cols-3 @min-[960px]:grid-cols-4 gap-3">
+          {[0, 1, 2, 3, 4, 5].map((idx) => (
+            <div key={idx} className="h-[132px] rounded-[var(--radius-pill)] border border-border-subtle bg-surface p-3 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="size-8 rounded-[10px] bg-surface-2 animate-pulse motion-reduce:animate-none" />
+                  <div className="space-y-1.5">
+                    <div className="h-3 w-20 rounded-full bg-surface-2 animate-pulse motion-reduce:animate-none" />
+                    <div className="h-2 w-12 rounded-full bg-surface-2/80 animate-pulse motion-reduce:animate-none" />
+                  </div>
+                </div>
+                <div className="h-4 w-8 rounded-full bg-surface-2 animate-pulse motion-reduce:animate-none" />
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-surface-2 animate-pulse motion-reduce:animate-none" />
+              <div className="h-3 w-2/3 rounded-full bg-surface-2/80 animate-pulse motion-reduce:animate-none" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -293,7 +346,7 @@ export function AccountRow({ acc, itemKey }) {
 
 /**
  * Unified Experimental-page check-in card: combines today's live status
- * dashboard with the 11 daily auto check-in / credit-claim toggles using
+ * dashboard with the daily auto check-in / credit-claim toggles using
  * 10Router's shared Card / Button / Toggle components, real provider logos,
  * segmented progress bars, and warm semantic palette.
  * Every provider tile defaults to collapsed. Standalone campaign rewards
@@ -325,6 +378,7 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
   );
 
   const loadStatus = useCallback(async () => {
+    setLoading(true);
     setError("");
     try {
       const res = await fetch("/api/checkin/status", { cache: "no-store" });
@@ -436,6 +490,13 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
   const allItems = Array.isArray(snapshot?.items) ? snapshot.items : [];
   const dailyItems = allItems.filter((item) => item.slice !== "standalone");
   const lastRunClock = formatClock(summary?.lastRunAt);
+  const hasActiveFilter = filter !== "all" || sliceFilter !== "all" || showEmpty;
+
+  const resetFilters = () => {
+    setFilter("all");
+    setSliceFilter("all");
+    setShowEmpty(false);
+  };
 
   const matchesFilter = (item) => {
     if (filter === "attention") return itemHasAttention(item);
@@ -544,8 +605,8 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
           .replace("{name}", translate(topEarner.label))
           .replace("{amount}", formatNumber(topEarner.claimedToday))
       : summary.totalClaimedToday > 0
-        ? translate("Completion rate {rate}%").replace("{rate}", String(completionRate))
-        : `${translate("Completion rate {rate}%").replace("{rate}", String(completionRate))} · ${translate("No new credits yet")}`
+        ? ""
+        : translate("No new credits yet")
     : "";
 
   const issueBreakdown = summary ? summarizeIssues(summary) : "";
@@ -569,6 +630,7 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
     const open = isExpanded(item);
     const attention = itemHasAttention(item);
     const hasPending = item.counts.pending > 0;
+    const actionable = attention || hasPending;
     const runningThis = runningKey === item.key;
     const togglingThis = togglingKey === item.key;
     const isGranted = item.slice === "granted";
@@ -580,24 +642,25 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
     const iconProvider = resolveCardIconProvider(item);
     const labelText = translate(item.label);
     const itemClock = formatClock(item.lastRunAt);
+    const detailsId = `checkin-details-${item.key}`;
 
     let cardTone = "border-border-subtle bg-surface shadow-[var(--shadow-soft)] hover:border-border";
     if (!item.enabled) {
       cardTone = attention
-        ? "border-red-500/25 bg-bg-alt/70 opacity-85 hover:opacity-100"
-        : "border-border-subtle bg-bg-alt/70 opacity-80 hover:opacity-100";
+        ? "border-red-500/25 bg-bg-alt/65 opacity-85 hover:opacity-100"
+        : "border-border-subtle bg-bg-alt/65 opacity-80 hover:opacity-100";
     } else if (attention) {
-      cardTone = "border-red-500/35 bg-surface shadow-[var(--shadow-soft)] hover:border-red-500/50";
+      cardTone = "border-red-500/30 bg-surface shadow-[var(--shadow-soft)] hover:border-red-500/45";
     } else if (hasPending) {
-      cardTone = "border-amber-500/30 bg-surface shadow-[var(--shadow-soft)] hover:border-amber-500/45";
+      cardTone = "border-amber-500/25 bg-surface shadow-[var(--shadow-soft)] hover:border-amber-500/40";
     }
 
     let statusText = translate("All done");
-    let statusClass = "text-green-600 dark:text-green-400 font-medium";
+    let statusBadgeClass = "border-green-500/20 bg-green-500/10 text-green-600 dark:text-green-400";
     if (attentionCount > 0) {
       const compactIssues = summarizeIssues(item.counts);
       statusText = compactIssues || translate("{count} need attention").replace("{count}", String(attentionCount));
-      statusClass = "text-red-600 dark:text-red-400 font-medium";
+      statusBadgeClass = "border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400";
     } else if (!item.enabled) {
       const suffix = hasPending
         ? translate("Pending {count}").replace("{count}", String(item.counts.pending))
@@ -605,20 +668,33 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
           ? translate("{count} disabled").replace("{count}", String(item.counts.disabled))
           : "";
       statusText = suffix ? `${translate("Auto OFF")} · ${suffix}` : translate("Auto OFF");
-      statusClass = "text-text-muted";
+      statusBadgeClass = "border-border-subtle bg-surface-2/80 text-text-muted";
     } else if (hasPending) {
       statusText = translate("Pending {count}").replace("{count}", String(item.counts.pending));
-      statusClass = "text-amber-600 dark:text-amber-400 font-medium";
+      statusBadgeClass = "border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400";
     } else if (item.counts.total === 0) {
       statusText = translate("No accounts tracked yet");
-      statusClass = "text-text-muted";
+      statusBadgeClass = "border-border-subtle bg-surface-2/80 text-text-muted";
     }
 
-    const lastRunMeta = itemClock || "—";
-    const statusDisplay =
+    const disabledNote =
       item.counts.disabled > 0 && item.enabled
-        ? `${statusText} · ${translate("{count} disabled").replace("{count}", String(item.counts.disabled))}`
-        : statusText;
+        ? translate("{count} disabled").replace("{count}", String(item.counts.disabled))
+        : "";
+    const lastRunMeta = itemClock || "—";
+
+    let retryTone =
+      "text-text-subtle/70 border border-transparent hover:text-text-main hover:bg-surface-2";
+    if (attention && item.enabled) {
+      retryTone =
+        "text-red-600 dark:text-red-400 bg-red-500/8 border border-red-500/20 hover:bg-red-500/15";
+    } else if (actionable && item.enabled) {
+      retryTone =
+        "text-primary bg-primary/8 border border-primary/20 hover:bg-primary/14";
+    } else if (actionable) {
+      retryTone =
+        "text-text-muted border border-border-subtle hover:text-primary hover:bg-primary/5";
+    }
 
     const accountLabel = translate("{count} accounts").replace("{count}", String(item.counts.total));
 
@@ -626,9 +702,9 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
       <div
         key={item.key}
         title={desc || undefined}
-        className={`self-start rounded-[var(--radius-pill)] border p-3 transition-all min-w-0 ${cardTone}`}
+        className={`self-start rounded-[var(--radius-pill)] border p-3 transition-colors duration-200 motion-reduce:transition-none min-w-0 ${cardTone}`}
       >
-        {/* Row 1: logo + title/meta + standard 10Router Toggle */}
+        {/* Row 1: logo + title/meta + signature 10Router Toggle */}
         <div className="flex items-start justify-between gap-1.5 min-w-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className="size-8 rounded-[10px] border border-border-subtle bg-bg flex items-center justify-center shrink-0 overflow-hidden">
@@ -642,17 +718,12 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
               />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                {attention && (
-                  <span className="size-1.5 rounded-full bg-red-500 shrink-0" />
-                )}
-                <p
-                  className="font-semibold text-[13px] text-text-main leading-tight truncate"
-                  title={labelText}
-                >
-                  {labelText}
-                </p>
-              </div>
+              <p
+                className="font-semibold text-[13px] text-text-main leading-tight truncate"
+                title={labelText}
+              >
+                {labelText}
+              </p>
               <div className="mt-0.5 flex items-center gap-1.5 min-w-0 flex-wrap">
                 <span className="text-[10px] text-text-muted tabular-nums leading-tight whitespace-nowrap">
                   {accountLabel}
@@ -679,7 +750,7 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
             className="shrink-0 mt-1 inline-flex items-center gap-1"
           >
             {togglingThis && (
-              <span className="material-symbols-outlined text-[13px] text-primary animate-spin">
+              <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-primary animate-spin motion-reduce:animate-none">
                 progress_activity
               </span>
             )}
@@ -688,6 +759,7 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
               checked={item.enabled}
               disabled={Boolean(togglingKey)}
               onChange={() => toggleAuto(item)}
+              aria-label={`${labelText} · ${translate("Auto check-in")}`}
             />
           </div>
         </div>
@@ -713,44 +785,49 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
           />
         </div>
 
-        {/* Row 3: crisp aligned key-value metrics */}
-        <div className="mt-2.5 flex flex-col gap-1 text-[11px] leading-snug">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-text-muted shrink-0">{translate("Credits today")}</span>
+        {/* Row 3: lightweight semantic status badge + earned credits (only when > 0) */}
+        <div className="mt-2.5 flex items-center justify-between gap-2 min-w-0">
+          <span
+            title={statusText}
+            className={`inline-flex max-w-full min-w-0 items-center rounded-full border px-1.5 py-[2px] text-[10px] font-medium leading-none truncate tabular-nums ${statusBadgeClass}`}
+          >
+            {statusText}
+          </span>
+          {item.claimedToday > 0 && (
             <span
-              className={`tabular-nums truncate ${
-                item.claimedToday > 0
-                  ? "text-green-600 dark:text-green-400 font-semibold"
-                  : "text-text-subtle"
-              }`}
+              title={translate("Credits today")}
+              className="shrink-0 text-[11px] font-semibold tabular-nums text-green-600 dark:text-green-400"
             >
-              {item.claimedToday > 0 ? `+${formatNumber(item.claimedToday)}` : "—"}
+              +{formatNumber(item.claimedToday)}
             </span>
-          </div>
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-text-muted shrink-0">{translate("Status")}</span>
-            <span className={`truncate tabular-nums ${statusClass}`} title={statusDisplay}>
-              {statusDisplay}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-text-muted shrink-0">{translate("Last run")}</span>
-            <span className="text-text-muted tabular-nums truncate">
-              {lastRunMeta}
-            </span>
-          </div>
+          )}
         </div>
 
-        {/* Row 4: compact footer action bar */}
-        <div className="mt-3 pt-2 border-t border-border-subtle flex items-center justify-between gap-2">
+        {/* Row 4: quiet metadata line (last run + optional routing-disabled note) */}
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-text-muted/85 leading-none min-w-0">
+          <span className="tabular-nums truncate" title={translate("Last run")}>
+            {translate("Last run")} {lastRunMeta}
+          </span>
+          {disabledNote && (
+            <span
+              className="shrink-0 truncate tabular-nums text-text-subtle"
+              title={translate("Paused from inference routing, still checked in daily")}
+            >
+              {disabledNote}
+            </span>
+          )}
+        </div>
+
+        {/* Row 5: compact footer action bar — highlight retry only when actionable */}
+        <div className="mt-2.5 pt-2 border-t border-border-subtle flex items-center justify-between gap-1">
           <button
             type="button"
             onClick={() => runCheckin(item.key, false)}
             disabled={Boolean(runningKey) || item.counts.total === 0}
             title={translate("Run pending accounts for this provider")}
-            className="inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[11px] font-medium text-text-muted hover:text-primary hover:bg-primary/5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className={`inline-flex shrink-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${retryTone} ${FOCUS_CLASSES}`}
           >
-            <span className={`material-symbols-outlined text-[14px] ${runningThis ? "animate-spin" : ""}`}>
+            <span aria-hidden="true" className={`material-symbols-outlined text-[13px] ${runningThis ? "animate-spin motion-reduce:animate-none" : ""}`}>
               {runningThis ? "progress_activity" : "play_arrow"}
             </span>
             <span>{runningThis ? translate("Running...") : translate("Retry check-in")}</span>
@@ -759,12 +836,13 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
             <button
               type="button"
               aria-expanded={open}
+              aria-controls={detailsId}
               onClick={() => toggleExpand(item.key, open)}
               title={open ? translate("Collapse accounts") : translate("Expand accounts")}
-              className="inline-flex items-center gap-0.5 rounded-[8px] px-2 py-1 text-[11px] font-medium text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer"
+              className={`inline-flex shrink-0 items-center gap-0.5 rounded-[8px] px-1.5 py-1 text-[11px] font-medium whitespace-nowrap text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer ${FOCUS_CLASSES}`}
             >
               <span>{open ? translate("Collapse") : translate("View details")}</span>
-              <span className="material-symbols-outlined text-[15px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                 {open ? "expand_less" : "expand_more"}
               </span>
             </button>
@@ -772,7 +850,7 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
         </div>
 
         {open && canExpand && (
-          <div className="mt-2 pt-2 border-t border-border-subtle">
+          <div id={detailsId} className="mt-2 pt-2 border-t border-border-subtle">
             {desc && (
               <p className={`text-[11px] leading-relaxed text-text-muted ${item.accounts.length > 0 ? "mb-2" : ""}`}>
                 {desc}
@@ -797,219 +875,258 @@ export default function CheckinStatusCard({ settingsVersion, onSettingChange, on
 
   return (
     <Card>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="size-10 rounded-[12px] flex items-center justify-center shrink-0 bg-primary/10 text-primary">
-            <span className="material-symbols-outlined text-[20px]">fact_check</span>
+      <div role="region" aria-busy={loading} aria-labelledby="checkin-status-title">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-10 rounded-[12px] flex items-center justify-center shrink-0 bg-primary/10 text-primary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">fact_check</span>
+            </div>
+            <div className="min-w-0">
+              <h3 id="checkin-status-title" className="text-base sm:text-lg font-semibold leading-snug text-text-main">
+                {translate("Today's check-in status / daily check-in")}
+              </h3>
+              <p className="text-xs text-text-muted mt-0.5 tabular-nums">
+                {summary
+                  ? enabledSummary
+                  : loading
+                    ? translate("Loading check-in status...")
+                    : translate("Failed to load check-in status")}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h3 className="text-base sm:text-lg font-semibold leading-snug text-text-main">
-              {translate("Today's check-in status / daily check-in")}
-            </h3>
-            <p className="text-xs text-text-muted mt-0.5 tabular-nums">
-              {summary
-                ? `${translate("Accounts tracked")}: ${summary.totalAccounts}` +
-                  (summary.disabledAccounts > 0
-                    ? ` · ${translate("{count} disabled included").replace("{count}", String(summary.disabledAccounts))}`
-                    : "") +
-                  (lastRunClock ? ` · ${translate("Last run")} ${lastRunClock}` : "")
-                : translate("Loading check-in status...")}
-            </p>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {enabledSummary && (
-            <span className="text-xs text-text-muted tabular-nums mr-1">
-              {enabledSummary}
-            </span>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            icon="refresh"
-            loading={loading}
-            onClick={loadStatus}
-            disabled={Boolean(runningKey)}
-            title={translate("Refresh status")}
-          >
-            {translate("Refresh")}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            icon="play_arrow"
-            loading={runningKey === "__all__"}
-            onClick={() => runCheckin(null, false)}
-            disabled={Boolean(runningKey) || !summary || summary.enabledItems === 0}
-            title={translate("Run pending or failed check-ins for enabled automations")}
-          >
-            {runningKey === "__all__" ? translate("Running...") : translate("Run pending")}
-          </Button>
-          {summary && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button
               type="button"
-              variant="ghost"
+              variant="secondary"
               size="sm"
-              icon={detailsOpen ? "expand_less" : "expand_more"}
-              aria-expanded={detailsOpen}
-              onClick={() => setDetailsOpen((v) => !v)}
-              title={detailsOpen ? translate("Collapse list") : translate("Expand list")}
+              icon="refresh"
+              loading={loading}
+              onClick={loadStatus}
+              disabled={Boolean(runningKey)}
+              title={translate("Refresh status")}
+              className={FOCUS_CLASSES}
             >
-              {detailsOpen ? translate("Collapse list") : translate("Expand list")}
+              {translate("Refresh")}
             </Button>
-          )}
-        </div>
-      </div>
-
-      {error && (
-        <div className="mb-3 rounded-[var(--radius-pill)] border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs text-red-600 dark:text-red-400">
-          {error}
-        </div>
-      )}
-
-      {summary && (
-        <div className="@container flex flex-col gap-3.5">
-          {/* 4-column high-density KPI overview strip */}
-          <div className="grid grid-cols-2 @min-[740px]:grid-cols-4 gap-2.5">
-            <KpiTile
-              label={translate("Accounts tracked")}
-              value={summary.totalAccounts}
-              sub={trackedSub}
-            />
-            <KpiTile
-              label={translate("Completed today")}
-              value={doneTotal}
-              valueSuffix={`/ ${summary.totalAccounts}`}
-              valueTone={
-                summary.totalAccounts > 0 && doneTotal === summary.totalAccounts
-                  ? "green"
-                  : "default"
-              }
-              progress={
-                <SegmentedProgressBar
-                  done={doneTotal}
-                  pending={summary.pending}
-                  attention={attentionTotal}
-                  total={summary.totalAccounts}
-                />
-              }
-              sub={completedSub}
-            />
-            <KpiTile
-              label={translate("Credits today")}
-              value={
-                summary.totalClaimedToday > 0
-                  ? `+${formatNumber(summary.totalClaimedToday)}`
-                  : "0"
-              }
-              valueTone={summary.totalClaimedToday > 0 ? "green" : "muted"}
-              sub={creditsSub}
-            />
-            <KpiTile
-              label={translate("Attention / issues")}
-              value={attentionTotal}
-              valueTone={attentionTotal > 0 ? "red" : "green"}
-              badge={attentionTotal === 0 ? translate("All clear") : undefined}
-              badgeTone="green"
-              sub={issuesSub}
-            />
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              icon="play_arrow"
+              loading={runningKey === "__all__"}
+              onClick={() => runCheckin(null, false)}
+              disabled={Boolean(runningKey) || !summary || summary.enabledItems === 0}
+              title={translate("Run pending or failed check-ins for enabled automations")}
+              className={FOCUS_CLASSES}
+            >
+              {runningKey === "__all__" ? translate("Running...") : translate("Run pending")}
+            </Button>
+            {summary && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                icon={detailsOpen ? "expand_less" : "expand_more"}
+                aria-expanded={detailsOpen}
+                aria-controls="checkin-details-panel"
+                onClick={() => setDetailsOpen((v) => !v)}
+                title={detailsOpen ? translate("Collapse list") : translate("Expand list")}
+                className={FOCUS_CLASSES}
+              >
+                {detailsOpen ? translate("Collapse list") : translate("Expand list")}
+              </Button>
+            )}
           </div>
+        </div>
 
-          {detailsOpen && (
-            <>
-              {/* Compact status + category filter bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { id: "all", label: "All" },
-                    { id: "attention", label: "Needs attention", count: attentionTotal, tone: "red" },
-                    { id: "pending", label: "Pending", count: summary.pending, tone: "amber" },
-                    { id: "done", label: "Done" },
-                  ].map((tab) => {
-                    const active = filter === tab.id;
-                    const countClass =
-                      active
-                        ? "opacity-90"
-                        : tab.tone === "red"
-                          ? "text-red-600 dark:text-red-400 font-semibold"
-                          : tab.tone === "amber"
-                            ? "text-amber-600 dark:text-amber-400 font-semibold"
-                            : "opacity-75";
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setFilter(tab.id)}
-                        className={`rounded-[10px] px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+        {error && (
+          <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-pill)] border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs text-red-600 dark:text-red-400">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] shrink-0">error</span>
+            <span className="min-w-0 flex-1 break-words">{error}</span>
+            <button
+              type="button"
+              onClick={loadStatus}
+              disabled={loading || Boolean(runningKey)}
+              className={`inline-flex items-center gap-1 rounded-[8px] px-2 py-0.5 font-medium hover:bg-red-500/10 cursor-pointer disabled:opacity-50 ${FOCUS_CLASSES}`}
+            >
+              {translate("Retry")}
+            </button>
+          </div>
+        )}
+
+        {loading && !summary && <CheckinSkeleton />}
+
+        {summary && (
+          <div className="@container flex flex-col gap-3.5">
+            {/* 4-column overview strip with uniform baselines and completion rate on Completed today */}
+            <div className="grid grid-cols-2 @min-[740px]:grid-cols-4 gap-2.5">
+              <KpiTile
+                label={translate("Accounts tracked")}
+                value={summary.totalAccounts}
+                sub={trackedSub}
+              />
+              <KpiTile
+                label={translate("Completed today")}
+                value={doneTotal}
+                valueSuffix={`/ ${summary.totalAccounts}`}
+                valueTone={
+                  summary.totalAccounts > 0 && doneTotal === summary.totalAccounts
+                    ? "green"
+                    : "default"
+                }
+                badge={`${completionRate}%`}
+                badgeTitle={translate("Completion rate {rate}%").replace("{rate}", String(completionRate))}
+                badgeTone={totalAccounts > 0 && doneTotal === totalAccounts ? "green" : "default"}
+                progress={
+                  <SegmentedProgressBar
+                    done={doneTotal}
+                    pending={summary.pending}
+                    attention={attentionTotal}
+                    total={summary.totalAccounts}
+                  />
+                }
+                sub={completedSub}
+              />
+              <KpiTile
+                label={translate("Credits today")}
+                value={
+                  summary.totalClaimedToday > 0
+                    ? `+${formatNumber(summary.totalClaimedToday)}`
+                    : "0"
+                }
+                valueTone={summary.totalClaimedToday > 0 ? "green" : "muted"}
+                sub={creditsSub}
+              />
+              <KpiTile
+                label={translate("Attention / issues")}
+                value={attentionTotal}
+                valueTone={attentionTotal > 0 ? "red" : "green"}
+                badge={attentionTotal === 0 ? translate("All clear") : undefined}
+                badgeTone="green"
+                sub={issuesSub}
+              />
+            </div>
+
+            {detailsOpen && (
+              <div id="checkin-details-panel" className="flex flex-col gap-3.5">
+                {/* Single-row compact filter bar on desktop; wraps naturally on narrow screens */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div role="group" aria-label={translate("Status")} className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { id: "all", label: "All" },
+                        { id: "attention", label: "Needs attention", count: attentionTotal, tone: "red" },
+                        { id: "pending", label: "Pending", count: summary.pending, tone: "amber" },
+                        { id: "done", label: "Done" },
+                      ].map((tab) => {
+                        const active = filter === tab.id;
+                        const countClass =
                           active
-                            ? "border-primary/40 bg-primary/10 text-primary"
-                            : "border-border bg-surface text-text-muted hover:text-text-main hover:bg-surface-2"
-                        }`}
-                      >
-                        {translate(tab.label)}
-                        {typeof tab.count === "number" && tab.count > 0 && (
-                          <span className={`ml-1 tabular-nums ${countClass}`}>{tab.count}</span>
-                        )}
-                      </button>
-                    );
-                  })}
+                            ? "opacity-90"
+                            : tab.tone === "red"
+                              ? "text-red-600 dark:text-red-400 font-semibold"
+                              : tab.tone === "amber"
+                                ? "text-amber-600 dark:text-amber-400 font-semibold"
+                                : "opacity-75";
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setFilter(tab.id)}
+                            className={`rounded-[10px] px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${FOCUS_CLASSES} ${
+                              active
+                                ? "border-primary/35 bg-primary/10 text-primary"
+                                : "border-border-subtle bg-surface/80 text-text-muted hover:text-text-main hover:border-border hover:bg-surface-2"
+                            }`}
+                          >
+                            {translate(tab.label)}
+                            {typeof tab.count === "number" && tab.count > 0 && (
+                              <span className={`ml-1 tabular-nums ${countClass}`}>{tab.count}</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                  <span className="hidden sm:inline-block h-4 w-px bg-border mx-1" aria-hidden="true" />
+                    <span className="hidden sm:inline-block h-4 w-px bg-border mx-1" aria-hidden="true" />
 
-                  {sliceTabs.map((tab) => {
-                    const active = sliceFilter === tab.id;
-                    return (
+                    <div role="group" aria-label={translate("Type")} className="flex flex-wrap items-center gap-1">
+                      {sliceTabs.map((tab) => {
+                        const active = sliceFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            aria-pressed={active}
+                            title={tab.title}
+                            onClick={() => setSliceFilter(tab.id)}
+                            className={`rounded-[10px] px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${FOCUS_CLASSES} ${
+                              active
+                                ? "border-border bg-bg-alt text-text-main"
+                                : "border-transparent bg-transparent text-text-muted hover:text-text-main hover:bg-surface-2"
+                            }`}
+                          >
+                            {tab.label}
+                            <span className="ml-1 tabular-nums text-[10px] opacity-70">{tab.count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 ml-auto">
+                    {hasActiveFilter && (
                       <button
-                        key={tab.id}
                         type="button"
-                        aria-pressed={active}
-                        title={tab.title}
-                        onClick={() => setSliceFilter(tab.id)}
-                        className={`rounded-[10px] px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                          active
-                            ? "border-border bg-bg-alt text-text-main"
-                            : "border-transparent bg-transparent text-text-muted hover:text-text-main hover:bg-surface-2"
-                        }`}
+                        onClick={resetFilters}
+                        className={`rounded-[10px] px-2 py-1 text-xs text-text-muted hover:text-primary hover:bg-primary/5 transition-colors cursor-pointer whitespace-nowrap ${FOCUS_CLASSES}`}
                       >
-                        {tab.label}
-                        <span className="ml-1 tabular-nums text-[10px] opacity-70">{tab.count}</span>
+                        {translate("Reset")}
                       </button>
-                    );
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  aria-pressed={showEmpty}
-                  onClick={() => setShowEmpty((v) => !v)}
-                  className="rounded-[10px] px-2 py-1 text-xs text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer whitespace-nowrap tabular-nums"
-                >
-                  {showEmpty
-                    ? translate("Hide empty items")
-                    : `${translate("Show empty items")}${hiddenEmptyCount > 0 ? ` (${hiddenEmptyCount})` : ""}`}
-                </button>
-              </div>
-
-              {/* Unified responsive 4-column card tray */}
-              {gridItems.length === 0 ? (
-                <div className="rounded-[var(--radius-pill)] border border-dashed border-border bg-bg px-4 py-6 text-center text-xs text-text-muted">
-                  {translate("No check-in items match the current filter.")}
-                </div>
-              ) : (
-                <div className="rounded-[16px] border border-border-subtle bg-bg p-3">
-                  <div className="grid grid-cols-1 @min-[500px]:grid-cols-2 @min-[740px]:grid-cols-3 @min-[960px]:grid-cols-4 gap-3 items-start">
-                    {gridItems.map(renderTile)}
+                    )}
+                    <button
+                      type="button"
+                      aria-pressed={showEmpty}
+                      onClick={() => setShowEmpty((v) => !v)}
+                      className={`rounded-[10px] px-2 py-1 text-xs text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer whitespace-nowrap tabular-nums ${FOCUS_CLASSES}`}
+                    >
+                      {showEmpty
+                        ? translate("Hide empty items")
+                        : `${translate("Show empty items")}${hiddenEmptyCount > 0 ? ` (${hiddenEmptyCount})` : ""}`}
+                    </button>
                   </div>
                 </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+
+                {/* Unified responsive 4-column card tray */}
+                {gridItems.length === 0 ? (
+                  <div role="status" className="rounded-[var(--radius-pill)] border border-dashed border-border bg-bg px-4 py-6 text-center">
+                    <p className="text-xs text-text-muted">
+                      {translate("No check-in items match the current filter.")}
+                    </p>
+                    {hasActiveFilter && (
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className={`mt-2.5 inline-flex items-center rounded-[10px] border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text-main hover:border-primary/35 hover:text-primary transition-colors cursor-pointer ${FOCUS_CLASSES}`}
+                      >
+                        {translate("Clear filters")}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-[16px] border border-border-subtle bg-bg p-3">
+                    <div className="grid grid-cols-1 @min-[500px]:grid-cols-2 @min-[740px]:grid-cols-3 @min-[960px]:grid-cols-4 gap-3 items-start">
+                      {gridItems.map(renderTile)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </Card>
   );
 }
